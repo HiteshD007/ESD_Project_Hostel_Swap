@@ -401,6 +401,40 @@ class EsdApplicationTests {
     }
 
     @Test
+    void lostPasswordFileCanBeRegeneratedForStudentsWhoHaveNotSignedIn() throws Exception {
+        String csv = """
+                Rooms for MT2026,Name,Roll Number
+                B199A,New Student,MT2099001
+                B198A,Other Student,MT2099002
+                """;
+        String body = mvc.perform(multipart("/api/admin/allocations/import")
+                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes())).header("Authorization", admin()))
+                .andReturn().getResponse().getContentAsString();
+        String old1 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099001')].password").get(0);
+        String old2 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099002')].password").get(0);
+        // the second student signs in and picks their own password
+        mvc.perform(put("/api/me/password").header("Authorization", login("MT2099002", old2)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"" + old2 + "\",\"newPassword\":\"Mine@12345\"}")).andExpect(status().isOk());
+        getAs(admin(), "/api/admin/stats").andExpect(jsonPath("$.notSignedIn").value(1));
+
+        // uploading the same sheet again creates no passwords: both students already exist
+        mvc.perform(multipart("/api/admin/allocations/import")
+                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes())).header("Authorization", admin()))
+                .andExpect(jsonPath("$.created").value(0)).andExpect(jsonPath("$.credentials.length()").value(0));
+
+        String regen = mvc.perform(post("/api/admin/students/reset-passwords-not-signed-in").header("Authorization", admin()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].rollNo").value("MT2099001")).andExpect(jsonPath("$[0].room").value("B199A"))
+                .andReturn().getResponse().getContentAsString();
+        String fresh = JsonPath.read(regen, "$[0].password");
+        assertThat(fresh).isNotEqualTo(old1);
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"MT2099001\",\"password\":\"" + old1 + "\"}")).andExpect(status().isUnauthorized());
+        login("MT2099001", fresh);
+        login("MT2099002", "Mine@12345");   // untouched
+    }
+
+    @Test
     void adminCanResetAStudentsPassword() throws Exception {
         String oldRefresh = JsonPath.read(loginBody("MT2000001", "Welcome@123"), "$.refreshToken");
         String body = mvc.perform(post("/api/admin/students/mt2000001/reset-password").header("Authorization", admin()))

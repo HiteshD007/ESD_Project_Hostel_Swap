@@ -90,7 +90,8 @@ public class QueryService {
     public Stats stats() {
         return new Stats(users.countByRole(Role.STUDENT), allocations.count(),
                 requests.countByStatus(RequestStatus.PENDING),
-                requests.countByStatus(RequestStatus.ACCEPTED), settings.dto());
+                requests.countByStatus(RequestStatus.ACCEPTED), users.countByRoleAndMustChangePasswordTrue(Role.STUDENT),
+                settings.dto());
     }
 
     private List<ChangeRequest> incomingEntities(User me) {

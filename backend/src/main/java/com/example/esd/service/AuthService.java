@@ -47,6 +47,29 @@ public class AuthService {
         return tokens.issue(user);
     }
 
+    /**
+     * Admin: the password file from an import was lost. Every student who has not yet signed in and chosen
+     * their own password gets a NEW random one (the old ones stop working). Students who already changed
+     * their password are not touched. Returned once, like an import.
+     */
+    @Transactional
+    public java.util.List<Credential> resetPasswordsOfStudentsNotSignedIn() {
+        java.util.List<User> pending = users.findByRoleAndMustChangePasswordTrueOrderByRollNo(Role.STUDENT);
+        java.util.Map<java.util.UUID, String> rooms = new java.util.HashMap<>();
+        allocations.findAllWithUser().forEach(a -> rooms.put(a.getUser().getId(), a.label()));
+        java.util.List<Credential> out = new java.util.ArrayList<>();
+        for (User u : pending) {
+            String plain = PasswordGenerator.generate();
+            String hash = PasswordGenerator.hashTemporary(plain);
+            Account acc = accounts.findByUserAndProviderId(u, Account.CREDENTIAL).orElse(null);
+            if (acc == null) accounts.save(Account.credential(u, hash));
+            else acc.setPasswordHash(hash);
+            out.add(new Credential(rooms.get(u.getId()), u.getName(), u.getRollNo(), u.getEmail(), plain));
+        }
+        tokens.revokeAll(pending.stream().map(User::getId).toList()); // last: flushes the new hashes first
+        return out;
+    }
+
     /** Admin: give a student a new random password (must be changed on next login) and sign them out everywhere. */
     @Transactional
     public Credential resetPassword(String rollNo) {

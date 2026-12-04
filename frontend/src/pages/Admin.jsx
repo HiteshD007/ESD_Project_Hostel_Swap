@@ -125,14 +125,28 @@ export function AdminRequests() {
   )
 }
 
-/** Turn credentials into a CSV the browser downloads (for a mail merge). */
+/**
+ * Save a Blob as a file. The link must be in the page and the URL kept alive for a moment,
+ * otherwise Firefox/Safari (and some Edge setups) silently cancel the download.
+ */
+const saveFile = (blob, name) => {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = name; a.style.display = 'none'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** Turn credentials into a CSV for a mail merge. BOM so Excel opens it as UTF-8. */
 const downloadCredentials = (rows, name) => {
   const esc = (v) => (v == null ? '' : /[",\n]/.test(v) ? `"${String(v).replaceAll('"', '""')}"` : v)
   const csv = ['room,name,roll_no,email,password', ...rows.map((c) => [c.room, c.name, c.rollNo, c.email, c.password].map(esc).join(','))].join('\n')
-  const url = URL.createObjectURL(new Blob([csv + '\n'], { type: 'text/csv' }))
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
-  URL.revokeObjectURL(url)
+  saveFile(new Blob(['\ufeff' + csv + '\n'], { type: 'text/csv;charset=utf-8' }), name)
 }
+
+const today = () => new Date().toISOString().slice(0, 10)
 
 export function AdminAllocation() {
   const action = useAction()
@@ -143,13 +157,11 @@ export function AdminAllocation() {
     const fd = new FormData(); fd.append('file', file)
     action.run(() => api('/api/admin/allocations/import', { method: 'POST', body: fd }),
       (r) => `Imported ${r.rows} rows: ${r.created} new students, ${r.updated} updated, ${r.moved} changed rooms.`)
-      .then((r) => { if (r) { setResult(r); if (r.credentials?.length) downloadCredentials(r.credentials, 'student-passwords.csv') } })
+      .then((r) => { if (r) { setResult(r); if (r.credentials?.length) downloadCredentials(r.credentials, `student-passwords-${today()}.csv`) } })
   }
   const doExport = () => action.run(async () => {
     const res = await api('/api/admin/allocations/export', { raw: true })
-    const url = URL.createObjectURL(await res.blob())
-    const a = document.createElement('a'); a.href = url; a.download = 'room-allocation.csv'; a.click()
-    URL.revokeObjectURL(url)
+    saveFile(await res.blob(), `room-allocation-${today()}.csv`)
   })
   const code = (t) => <code className="rounded bg-accent px-1 py-0.5 font-mono text-xs text-accent-foreground">{t}</code>
   return (
@@ -172,11 +184,19 @@ export function AdminAllocation() {
             {result?.credentials?.length > 0 && (
               <Notice kind="warning">
                 <div className="grid gap-2">
-                  <span><strong>{result.credentials.length} passwords</strong> were downloaded as <code>student-passwords.csv</code>.
-                    This is the only copy: email each student their own row (mail merge), then delete the file.</span>
-                  <Button type="button" size="sm" variant="outline" className="justify-self-start"
-                          onClick={() => downloadCredentials(result.credentials, 'student-passwords.csv')}><Download /> Download again</Button>
+                  <span><strong>{result.credentials.length} new passwords</strong> were downloaded as <code>student-passwords-{today()}.csv</code>.
+                    This is the only copy: email each student their own row (mail merge), then delete the file.
+                    Nothing downloaded? Use the button.</span>
+                  <Button type="button" size="sm" className="justify-self-start"
+                          onClick={() => downloadCredentials(result.credentials, `student-passwords-${today()}.csv`)}><Download /> Download passwords</Button>
                 </div>
+              </Notice>
+            )}
+            {result && result.created === 0 && (
+              <Notice kind="info">
+                No new students in this file: all {result.updated} already exist, so no passwords were created
+                (existing students keep theirs). If the password file from an earlier upload was lost, use
+                <strong> New passwords for students who haven't signed in</strong> below.
               </Notice>
             )}
             <Busy show={action.busy} title={`Importing ${file?.name ?? 'the sheet'} and creating passwords…`}>
@@ -190,8 +210,54 @@ export function AdminAllocation() {
           </form>
         </CardContent>
       </Card>
+      <RegeneratePasswords key={result ? JSON.stringify([result.created, result.updated]) + result.rows : 'start'} />
       <ResetPassword />
     </div>
+  )
+}
+
+/** The password file was lost: new passwords for everyone still on a generated one. */
+function RegeneratePasswords() {
+  const stats = useApi('/api/admin/stats')
+  const action = useAction()
+  const [rows, setRows] = useState(null)
+  const count = stats.data?.notSignedIn
+  const run = () => {
+    if (!confirm(`Create NEW passwords for ${count} student(s) who haven't signed in yet?\n\nTheir current passwords stop working, so email them the new file.`)) return
+    setRows(null)
+    action.run(() => api('/api/admin/students/reset-passwords-not-signed-in', { method: 'POST' }))
+      .then((r) => { if (r) { setRows(r); if (r.length) downloadCredentials(r, `student-passwords-${today()}.csv`); stats.reload() } })
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>New passwords for students who haven't signed in</CardTitle>
+        <CardDescription>
+          Lost the password file, or it never downloaded? This gives every student who hasn't signed in and chosen their own password
+          a new random one and downloads the file again. Students who already signed in are not affected.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Notice>{action.error}</Notice>
+        <Busy show={action.busy} title="Creating new passwords…" />
+        {rows && (rows.length
+          ? <Notice kind="warning">
+              <div className="grid gap-2">
+                <span><strong>{rows.length} new passwords</strong> downloaded. The previous ones no longer work. Email each student their row.</span>
+                <Button type="button" size="sm" className="justify-self-start" onClick={() => downloadCredentials(rows, `student-passwords-${today()}.csv`)}><Download /> Download passwords</Button>
+              </div>
+            </Notice>
+          : <Notice kind="success">Every student has already signed in. Nothing to do.</Notice>)}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" disabled={action.busy || !count} onClick={run}>
+            {action.busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Create new passwords
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {stats.loading && !stats.data ? 'Counting…' : `${count ?? 0} student(s) haven't signed in yet`}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

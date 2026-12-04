@@ -58,5 +58,6 @@ public final class Dtos {
 
     /** One student's login, for emailing. */
     public record Credential(String room, String name, String rollNo, String email, String password) {}
-    public record Stats(long students, long allocated, long pending, long accepted, SettingsDto settings) {}
+    /** notSignedIn: students still on a generated password. */
+    public record Stats(long students, long allocated, long pending, long accepted, long notSignedIn, SettingsDto settings) {}
 }

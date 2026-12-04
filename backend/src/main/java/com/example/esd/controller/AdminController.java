@@ -76,6 +76,12 @@ public class AdminController {
         return auth.resetPassword(rollNo);
     }
 
+    /** Lost the password file? New random passwords for every student who has not signed in yet (returned once). */
+    @PostMapping("/students/reset-passwords-not-signed-in")
+    public List<Credential> resetPasswordsNotSignedIn() {
+        return auth.resetPasswordsOfStudentsNotSignedIn();
+    }
+
     /** Current allocation as CSV. */
     @GetMapping(value = "/allocations/export", produces = "text/csv")
     public ResponseEntity<String> export() {
