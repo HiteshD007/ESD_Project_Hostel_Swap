@@ -1,0 +1,229 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, Clock, Download, KeyRound, Upload, Users } from 'lucide-react'
+import { api } from '../api'
+import { useApi, useAction } from '../hooks'
+import { DeadlineBanner, Empty, Loading, Notice, PageHeader, RequestCard, STATUS_LABEL } from '../components'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+
+const toLocalInput = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+const Stat = ({ icon: Icon, value, label, to }) => {
+  const body = (
+    <Card className="gap-0 py-5 transition-shadow hover:shadow-md">
+      <CardContent className="flex items-center gap-4">
+        <div className="grid size-11 place-items-center rounded-lg bg-accent text-accent-foreground"><Icon className="size-5" /></div>
+        <div><div className="text-2xl font-bold text-primary">{value}</div><div className="text-sm text-muted-foreground">{label}</div></div>
+      </CardContent>
+    </Card>
+  )
+  return to ? <Link to={to}>{body}</Link> : body
+}
+
+export function AdminOverview() {
+  const stats = useApi('/api/admin/stats')
+  const [form, setForm] = useState(null)
+  const action = useAction()
+
+  useEffect(() => {
+    if (stats.data && !form) {
+      const s = stats.data.settings
+      setForm({ deadline: toLocalInput(s.requestDeadline), announcement: s.announcement || '' })
+    }
+  }, [stats.data, form])
+
+  if (stats.loading && !stats.data) return <Loading />
+  if (stats.error) return <Notice>{stats.error}</Notice>
+  const s = stats.data
+
+  const save = (e) => {
+    e.preventDefault()
+    action.run(() => api('/api/admin/settings', { method: 'PUT', body: {
+      requestDeadline: form.deadline ? new Date(form.deadline).toISOString() : null,
+      announcement: form.announcement || null,
+    } }), 'Settings saved.').then(stats.reload)
+  }
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader title="Overview" description="Hostel office dashboard for the M.Tech room swap." />
+      <DeadlineBanner settings={s.settings} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat icon={Users} value={`${s.allocated}/${s.students}`} label="students allocated" />
+        <Stat icon={Clock} value={s.pending} label="pending requests" to="/admin/requests?status=PENDING" />
+        <Stat icon={CheckCircle2} value={s.accepted} label="swaps done" to="/admin/requests?status=ACCEPTED" />
+      </div>
+      {form && (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle>Swap window</CardTitle>
+            <CardDescription>After the end date, students can no longer raise or accept requests. Leave it empty for no end date.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={save} className="grid gap-4">
+              <Notice>{action.error}</Notice>
+              <Notice kind="success">{action.notice}</Notice>
+              <div className="grid gap-2">
+                <Label htmlFor="deadline">End date</Label>
+                <Input id="deadline" type="datetime-local" className="max-w-xs" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="announcement">Announcement shown to students</Label>
+                <Textarea id="announcement" rows={3} maxLength={500} value={form.announcement} onChange={(e) => setForm({ ...form, announcement: e.target.value })} />
+              </div>
+              <Button className="justify-self-start" disabled={action.busy}>Save</Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+const STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'CLOSED']
+
+/** All swap requests; the office can close leftover pending ones (status CLOSED). */
+export function AdminRequests() {
+  const [params, setParams] = useSearchParams()
+  const status = params.get('status') ?? 'PENDING'
+  const reqs = useApi(`/api/admin/requests${status !== 'ALL' ? `?status=${status}` : ''}`)
+  const action = useAction()
+
+  const close = (r) => confirm(`Close ${r.createdBy.name}'s request for ${r.targetLabel}?`) &&
+    action.run(() => api(`/api/admin/requests/${r.id}/reject`, { method: 'POST' }), 'Request closed.').then(reqs.reload)
+
+  return (
+    <div className="grid gap-5">
+      <PageHeader title="Swap requests" description="Swaps happen as soon as a student accepts. You can close pending requests, e.g. leftovers after the end date.">
+        <Select value={status} onValueChange={(v) => setParams({ status: v })}>
+          <SelectTrigger className="w-48" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {STATUSES.map((s) => <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>)}
+            <SelectItem value="ALL">All statuses</SelectItem>
+          </SelectContent>
+        </Select>
+      </PageHeader>
+      <Notice>{action.error}</Notice>
+      <Notice kind="success">{action.notice}</Notice>
+      {reqs.loading && !reqs.data ? <Loading /> : reqs.error ? <Notice>{reqs.error}</Notice>
+        : reqs.data?.length === 0 ? <Empty>Nothing here.</Empty>
+        : reqs.data?.map((r) => (
+          <RequestCard key={r.id} r={r} perspective="admin">
+            {r.status === 'PENDING' && <Button variant="outline" className="text-destructive hover:text-destructive" disabled={action.busy} onClick={() => close(r)}>Close request</Button>}
+          </RequestCard>
+        ))}
+    </div>
+  )
+}
+
+/** Turn credentials into a CSV the browser downloads (for a mail merge). */
+const downloadCredentials = (rows, name) => {
+  const esc = (v) => (v == null ? '' : /[",\n]/.test(v) ? `"${String(v).replaceAll('"', '""')}"` : v)
+  const csv = ['room,name,roll_no,email,password', ...rows.map((c) => [c.room, c.name, c.rollNo, c.email, c.password].map(esc).join(','))].join('\n')
+  const url = URL.createObjectURL(new Blob([csv + '\n'], { type: 'text/csv' }))
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+  URL.revokeObjectURL(url)
+}
+
+export function AdminAllocation() {
+  const action = useAction()
+  const [file, setFile] = useState(null)
+  const [result, setResult] = useState(null)
+  const doImport = (e) => {
+    e.preventDefault()
+    const fd = new FormData(); fd.append('file', file)
+    action.run(() => api('/api/admin/allocations/import', { method: 'POST', body: fd }),
+      (r) => `Imported ${r.rows} rows: ${r.created} new students, ${r.updated} updated, ${r.moved} changed rooms.`)
+      .then((r) => { if (r) { setResult(r); if (r.credentials?.length) downloadCredentials(r.credentials, 'student-passwords.csv') } })
+  }
+  const doExport = () => action.run(async () => {
+    const res = await api('/api/admin/allocations/export', { raw: true })
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a'); a.href = url; a.download = 'room-allocation.csv'; a.click()
+    URL.revokeObjectURL(url)
+  })
+  const code = (t) => <code className="rounded bg-accent px-1 py-0.5 font-mono text-xs text-accent-foreground">{t}</code>
+  return (
+    <div className="grid max-w-3xl gap-5">
+      <PageHeader title="Import / export" description="Load the college allocation sheet, send students their passwords, or download the current allocation." />
+      <Card>
+        <CardHeader>
+          <CardTitle>Allocation sheet</CardTitle>
+          <CardDescription className="leading-relaxed">
+            Upload the college sheet as is: {code('Rooms for MT2026,Name,Roll Number')} (an {code('Email')} column is optional).
+            Rooms look like {code('L103A')} (Lilavati, floor 1) or {code('B568A')} (Bhaskara, floor 5).
+            Students are matched by roll number. Each <strong>new</strong> student gets their own random password.
+            If any row is invalid, nothing is imported.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={doImport} className="grid gap-4">
+            <Notice>{action.error}</Notice>
+            <Notice kind="success">{action.notice}</Notice>
+            {result?.credentials?.length > 0 && (
+              <Notice kind="warning">
+                <div className="grid gap-2">
+                  <span><strong>{result.credentials.length} passwords</strong> were downloaded as <code>student-passwords.csv</code>.
+                    This is the only copy: email each student their own row (mail merge), then delete the file.</span>
+                  <Button type="button" size="sm" variant="outline" className="justify-self-start"
+                          onClick={() => downloadCredentials(result.credentials, 'student-passwords.csv')}><Download /> Download again</Button>
+                </div>
+              </Notice>
+            )}
+            <Input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files[0])} required />
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={action.busy || !file}><Upload /> Import</Button>
+              <Button type="button" variant="outline" onClick={doExport} disabled={action.busy}><Download /> Download current allocation</Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+      <ResetPassword />
+    </div>
+  )
+}
+
+/** A student lost the email: issue a new random password (they must change it again). */
+function ResetPassword() {
+  const action = useAction()
+  const [roll, setRoll] = useState('')
+  const [cred, setCred] = useState(null)
+  const submit = (e) => {
+    e.preventDefault()
+    if (!confirm(`Give ${roll.trim()} a new password? Their current password stops working and they are signed out.`)) return
+    setCred(null)
+    action.run(() => api(`/api/admin/students/${encodeURIComponent(roll.trim())}/reset-password`, { method: 'POST' })).then((c) => c && setCred(c))
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Reset a student's password</CardTitle>
+        <CardDescription>For a student who lost the email or forgot their password. The new password is shown once.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <Notice>{action.error}</Notice>
+          <div className="flex flex-wrap gap-2">
+            <Input className="max-w-xs" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="Roll number, e.g. MT2026XXX" required />
+            <Button variant="outline" disabled={action.busy}><KeyRound /> Reset password</Button>
+          </div>
+          {cred && (
+            <Notice kind="success">
+              New password for <strong>{cred.name}</strong> ({cred.rollNo}{cred.room ? `, ${cred.room}` : ''}):{' '}
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold select-all">{cred.password}</code>
+            </Notice>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  )
+}

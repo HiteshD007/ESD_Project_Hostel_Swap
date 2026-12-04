@@ -1,0 +1,22 @@
+# ---- secrets & real student data: never commit ----
+.env
+.env.*
+!.env.example
+**/seed/allocation*.csv
+*credentials*.csv
+*Room Allocation*.csv
+
+# ---- build output / dependencies ----
+node_modules/
+dist/
+target/
+
+# ---- IDE / tooling ----
+.idea/
+.vscode/
+*.iml
+.github/modernize/
+HELP.md
+
+# Real allocation sheet for local seeding (never committed)
+backend/data/
