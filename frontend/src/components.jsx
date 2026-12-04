@@ -38,6 +38,22 @@ export const Loading = ({ className }) => (
   </div>
 )
 
+/** Prominent "working on it" panel with an indeterminate progress bar. Renders nothing when not busy. */
+export const Busy = ({ show, title, children }) => !show ? null : (
+  <div role="status" aria-live="polite" className="overflow-hidden rounded-lg border border-primary/25 bg-accent">
+    <div className="flex items-start gap-3 p-4">
+      <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-primary" />
+      <div className="text-sm">
+        <div className="font-medium text-accent-foreground">{title}</div>
+        {children && <div className="mt-0.5 text-muted-foreground">{children}</div>}
+      </div>
+    </div>
+    <div className="h-1 w-full bg-primary/15">
+      <div className="h-full w-1/3 animate-[busy_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
+    </div>
+  </div>
+)
+
 export const PageHeader = ({ title, description, children }) => (
   <div className="flex flex-wrap items-end justify-between gap-3">
     <div>

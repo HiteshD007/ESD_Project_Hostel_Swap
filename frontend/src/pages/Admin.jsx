@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Clock, Download, KeyRound, Upload, Users } from 'lucide-react'
+import { CheckCircle2, Clock, Download, KeyRound, Loader2, Upload, Users } from 'lucide-react'
 import { api } from '../api'
 import { useApi, useAction } from '../hooks'
-import { DeadlineBanner, Empty, Loading, Notice, PageHeader, RequestCard, STATUS_LABEL } from '../components'
+import { Busy, DeadlineBanner, Empty, Loading, Notice, PageHeader, RequestCard, STATUS_LABEL } from '../components'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -179,9 +179,12 @@ export function AdminAllocation() {
                 </div>
               </Notice>
             )}
-            <Input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files[0])} required />
+            <Busy show={action.busy} title={`Importing ${file?.name ?? 'the sheet'} and creating passwords…`}>
+              Usually a few seconds. If the server was asleep it can take up to a minute. Keep this page open.
+            </Busy>
+            <Input type="file" accept=".csv,text/csv" disabled={action.busy} onChange={(e) => { setFile(e.target.files[0]); setResult(null); action.setNotice(null); action.setError(null) }} required />
             <div className="flex flex-wrap gap-2">
-              <Button disabled={action.busy || !file}><Upload /> Import</Button>
+              <Button disabled={action.busy || !file}>{action.busy ? <Loader2 className="animate-spin" /> : <Upload />} {action.busy ? 'Importing…' : 'Import'}</Button>
               <Button type="button" variant="outline" onClick={doExport} disabled={action.busy}><Download /> Download current allocation</Button>
             </div>
           </form>
@@ -214,8 +217,9 @@ function ResetPassword() {
           <Notice>{action.error}</Notice>
           <div className="flex flex-wrap gap-2">
             <Input className="max-w-xs" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="Roll number, e.g. MT2026XXX" required />
-            <Button variant="outline" disabled={action.busy}><KeyRound /> Reset password</Button>
+            <Button variant="outline" disabled={action.busy}>{action.busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Reset password</Button>
           </div>
+          <Busy show={action.busy} title="Creating a new password…" />
           {cred && (
             <Notice kind="success">
               New password for <strong>{cred.name}</strong> ({cred.rollNo}{cred.room ? `, ${cred.room}` : ''}):{' '}

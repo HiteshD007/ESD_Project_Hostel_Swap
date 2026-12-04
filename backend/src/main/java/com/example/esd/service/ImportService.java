@@ -38,7 +38,6 @@ public class ImportService {
     private final RoomAllocationRepository allocations;
     private final ChangeRequestRepository requests;
     private final AppProperties props;
-    private final org.springframework.security.crypto.password.PasswordEncoder encoder;
 
     private record Row(int line, String roll, String name, String email, RoomCode room) {}
 
@@ -100,11 +99,11 @@ public class ImportService {
         }
         if (!errors.isEmpty()) throw ApiException.bad("Nothing imported. Fix these rows: " + String.join("; ", errors));
 
-        // bcrypt is deliberately slow (~0.1 s), so hash the new students' random passwords in parallel
+        // random first-login passwords use a fast hash (see PasswordGenerator.hashTemporary)
         Map<String, String[]> newPasswords = new HashMap<>(); // roll -> {plain, hash}
         if (sharedPasswordHash == null) {
             rows.stream().filter(r -> users.findByRollNoIgnoreCase(r.roll()).isEmpty()).toList()
-                    .parallelStream().map(r -> { String p = PasswordGenerator.generate(); return Map.entry(r.roll(), new String[]{p, encoder.encode(p)}); })
+                    .parallelStream().map(r -> { String p = PasswordGenerator.generate(); return Map.entry(r.roll(), new String[]{p, PasswordGenerator.hashTemporary(p)}); })
                     .toList().forEach(e -> newPasswords.put(e.getKey(), e.getValue()));
         }
 

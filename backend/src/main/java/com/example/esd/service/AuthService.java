@@ -55,8 +55,9 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.notFound("Student " + rollNo));
         String plain = PasswordGenerator.generate();
         Account acc = accounts.findByUserAndProviderId(u, Account.CREDENTIAL).orElse(null);
-        if (acc == null) accounts.save(Account.credential(u, encoder.encode(plain)));
-        else acc.setPasswordHash(encoder.encode(plain));
+        String hash = PasswordGenerator.hashTemporary(plain);
+        if (acc == null) accounts.save(Account.credential(u, hash));
+        else acc.setPasswordHash(hash);
         u.setMustChangePassword(true);
         tokens.revokeAll(u);
         String room = allocations.findByUserId(u.getId()).map(RoomAllocation::label).orElse(null);
