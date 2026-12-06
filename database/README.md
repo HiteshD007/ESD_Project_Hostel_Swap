@@ -8,6 +8,8 @@ A separate database project: the PostgreSQL schema of the Academic ERP class dia
 | `alter_academic_erp.sql` | 2nd | Foreign keys, `UNIQUE` and `CHECK` constraints, indexes on foreign-key columns |
 | `insert_academic_erp.sql` | 3rd | Random sample data. All people and companies are fictional |
 
+**Deliverable:** `Academic_ERP_Database_Design.pdf`: a. UML class diagram, b. OR mapping, c. the scripts.
+
 ```bash
 psql -U postgres -c "CREATE DATABASE academic_erp"
 psql -U postgres -d academic_erp -v ON_ERROR_STOP=1 \
