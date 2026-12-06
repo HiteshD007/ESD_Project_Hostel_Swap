@@ -72,12 +72,6 @@ public class TokenService {
         refreshTokens.revokeAllForUser(user.getId(), Instant.now());
     }
 
-    /** Sign out many users at once. Run it last in a transaction: it flushes and clears loaded entities. */
-    @Transactional
-    public void revokeAll(java.util.Collection<java.util.UUID> userIds) {
-        if (!userIds.isEmpty()) refreshTokens.revokeAllForUsers(userIds, Instant.now());
-    }
-
     private RefreshToken find(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return null;
         return refreshTokens.lockByHash(hash(refreshToken.trim())).orElse(null);

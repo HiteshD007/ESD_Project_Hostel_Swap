@@ -39,7 +39,7 @@ public class RequestController {
         return query.incoming(current.get());
     }
 
-    /** Requests I accepted or rejected. */
+    /** Requests I accepted or declined. */
     @GetMapping("/requests/responded")
     public List<ChangeRequestDto> responded() {
         return query.responded(current.get());
@@ -66,11 +66,5 @@ public class RequestController {
     public ChangeRequestDto cancel(@PathVariable UUID id) {
         requests.cancel(current.get(), id);
         return query.request(id);
-    }
-
-    /** My completed room swaps (either side). */
-    @GetMapping("/history/me")
-    public List<ChangeRequestDto> history() {
-        return query.history(current.get());
     }
 }

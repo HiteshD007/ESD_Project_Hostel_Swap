@@ -16,7 +16,6 @@ const Item = ({ to, end, children }) => (
 export default function Layout() {
   const { user, logout } = useAuth()
   const newRequest = useNewRequest()
-  const admin = user?.role === 'ADMIN'
   return (
     <div className="min-h-svh">
       <header className="sticky top-0 z-40 border-b bg-white/90 backdrop-blur">
@@ -26,25 +25,17 @@ export default function Layout() {
             Hostel Swap
           </NavLink>
           <nav className="order-last flex w-full flex-wrap gap-1 md:order-none md:w-auto md:flex-1">
-            {admin ? <>
-              <Item to="/admin" end>Overview</Item>
-              <Item to="/admin/requests">Requests</Item>
-              <Item to="/admin/allocation">Import / export</Item>
-              <Item to="/browse">Hostels</Item>
-            </> : <>
-              <Item to="/" end>Home</Item>
-              <Item to="/inbox">Available swaps</Item>
-              <Item to="/requests" end>My requests</Item>
-              <Item to="/browse">Hostels</Item>
-              <Item to="/history">History</Item>
-            </>}
+            <Item to="/" end>Home</Item>
+            <Item to="/inbox">Available swaps</Item>
+            <Item to="/requests" end>My requests</Item>
+            <Item to="/browse">Hostels</Item>
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            {!admin && <Button size="sm" onClick={() => newRequest.open()}><Plus /> New request</Button>}
-            <NavLink to="/account" className="hidden text-right leading-tight sm:block" title="Account">
+            <Button size="sm" onClick={() => newRequest.open()}><Plus /> New request</Button>
+            <div className="hidden text-right leading-tight sm:block">
               <div className="text-sm font-medium">{user?.name}</div>
               <div className="text-xs text-muted-foreground">{user?.rollNo}</div>
-            </NavLink>
+            </div>
             <Button variant="ghost" size="icon-sm" onClick={logout} title="Log out" aria-label="Log out"><LogOut /></Button>
           </div>
         </div>

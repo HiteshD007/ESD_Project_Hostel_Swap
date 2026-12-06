@@ -28,7 +28,6 @@ export default function Browse() {
   if (hostels.loading && !hostels.data) return <Loading />
   if (hostels.error) return <Notice>{hostels.error}</Notice>
   const h = hostels.data.find((x) => x.hostel === hostel)
-  const isStudent = user?.role === 'STUDENT'
   const myRoom = user?.room
 
   return (
@@ -52,14 +51,12 @@ export default function Browse() {
               </Button>
             ))}
           </div>
-          {isStudent && (
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
               {myRoom?.hostel !== hostel &&
                 <Button variant="outline" size="sm" onClick={() => newRequest.open({ type: 'HOSTEL', hostel })}>Any room in {h.name}</Button>}
               {floor != null && !(myRoom?.hostel === hostel && myRoom?.floor === floor) &&
                 <Button variant="outline" size="sm" onClick={() => newRequest.open({ type: 'FLOOR', hostel, floor })}>Any room on this floor</Button>}
-            </div>
-          )}
+          </div>
         </div>
       )}
       {rooms.loading && !rooms.data ? <Loading /> : rooms.error ? <Notice>{rooms.error}</Notice> : (
@@ -71,7 +68,7 @@ export default function Browse() {
                 mine && 'border-primary bg-accent ring-1 ring-primary')}>
                 <div className="font-mono text-sm font-bold text-primary">{r.label}</div>
                 <div className="flex-1 text-sm" title={r.student.rollNo}>{r.student.name}</div>
-                {mine ? <Badge variant="success" className="self-start">You</Badge> : isStudent && (
+                {mine ? <Badge variant="success" className="self-start">You</Badge> : (
                   <Button variant="link" size="sm" className="h-auto self-start p-0"
                           onClick={() => newRequest.open({ type: 'ROOM', hostel, floor, room: r.room })}>Request swap</Button>
                 )}

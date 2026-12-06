@@ -5,7 +5,7 @@ import { Loading, Notice } from '../components'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
-/** Backend redirects here after Microsoft login with #accessToken=...&refreshToken=... or #error=... */
+/** Backend redirects here after Google login with #accessToken=...&refreshToken=... or #error=... */
 export default function OAuthCallback() {
   const { loginWithTokens } = useAuth()
   const navigate = useNavigate()

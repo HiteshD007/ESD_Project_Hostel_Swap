@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,14 +25,6 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
 
     Optional<ChangeRequest> findFirstByCreatedByIdAndStatus(UUID userId, RequestStatus status);
 
-    List<ChangeRequest> findByCreatedByIdInAndStatus(Collection<UUID> userIds, RequestStatus status);
-
-    List<ChangeRequest> findByStatusOrderByCreatedAtAsc(RequestStatus status);
-
-    List<ChangeRequest> findAllByOrderByCreatedAtDesc();
-
-    long countByStatus(RequestStatus status);
-
     /** Pending requests from other students that a student in this room can accept. */
     @Query("""
             select r from ChangeRequest r join fetch r.createdBy
@@ -46,11 +37,4 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
     List<ChangeRequest> findIncoming(@Param("userId") UUID userId, @Param("hostel") Hostel hostel,
                                      @Param("floor") int floor, @Param("room") String room);
 
-    /** Accepted swaps where the student was either side: their room-change history. */
-    @Query("""
-            select r from ChangeRequest r
-            where r.status = com.example.esd.entity.RequestStatus.ACCEPTED
-              and (r.createdBy.id = :userId or r.acceptedBy.id = :userId)
-            order by r.resolvedAt desc""")
-    List<ChangeRequest> findHistory(@Param("userId") UUID userId);
 }

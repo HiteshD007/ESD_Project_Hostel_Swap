@@ -23,23 +23,20 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { setUnauthorizedHandler(logout); refresh() }, [refresh, logout])
 
-  /** role: 'STUDENT' or 'ADMIN', the login option picked; the backend refuses an account of the other kind. */
-  const login = async (username, password, role) => {
+  /** username: roll number or email. */
+  const login = async (username, password) => {
     setSession(null)
-    const res = await api('/api/auth/login', { method: 'POST', body: { username, password, role } })
+    const res = await api('/api/auth/login', { method: 'POST', body: { username, password } })
     setSession(res)
     setUser(res.user)
   }
 
-  /** Store a new pair returned by the backend (e.g. after a password change). */
-  const updateSession = (res) => { setSession(res); if (res?.user) setUser(res.user) }
-
-  /** After Microsoft sign-in the backend passes both tokens in the URL fragment. */
+  /** After Google sign-in the backend passes both tokens in the URL fragment. */
   const loginWithTokens = useCallback(async (accessToken, refreshToken) => {
     setSession({ accessToken, refreshToken }); setLoading(true); await refresh()
   }, [refresh])
 
-  return <AuthContext.Provider value={{ user, loading, login, loginWithTokens, updateSession, logout, refresh }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, login, loginWithTokens, logout, refresh }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

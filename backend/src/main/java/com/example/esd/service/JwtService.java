@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -26,10 +25,7 @@ public class JwtService {
                 .expiresAt(now.plus(Duration.ofMinutes(props.jwt().accessTokenMinutes())))
                 .claim("rollNo", user.getRollNo())
                 .claim("name", user.getName())
-                .claim("roles", List.of(user.getRole().name()));
-        if (user.getEmail() != null) claims.claim("email", user.getEmail()); // NULL when the sheet has no email
-        // still on the emailed random password: the API only allows changing it (PasswordChangeInterceptor)
-        if (user.isMustChangePassword()) claims.claim(com.example.esd.security.PasswordChangeInterceptor.CLAIM, true);
+                .claim("email", user.getEmail());
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())).getTokenValue();
     }
 }

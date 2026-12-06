@@ -30,8 +30,7 @@ public class Mapper {
     }
 
     public UserDto user(User u) {
-        return new UserDto(u.getId(), u.getRollNo(), u.getName(), u.getEmail(), u.isEmailVerified(), u.getRole(), roomOf(u),
-                u.isMustChangePassword());
+        return new UserDto(u.getId(), u.getRollNo(), u.getName(), u.getEmail(), roomOf(u));
     }
 
     public ChangeRequestDto request(ChangeRequest r) {

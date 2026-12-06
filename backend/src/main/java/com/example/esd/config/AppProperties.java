@@ -8,27 +8,20 @@ import java.util.List;
 public record AppProperties(
         String frontendUrl,
         List<String> corsOrigins,
-        String allowedEmailDomain,
         Jwt jwt,
         Seed seed,
-        Microsoft microsoft) {
+        Google google) {
 
     /** accessTokenMinutes: life of the JWT sent on every call; refreshTokenDays: how long you stay signed in. */
     public record Jwt(String secret, long accessTokenMinutes, long refreshTokenDays) {}
 
-    /** Azure app registration. Microsoft sign-in is on only when clientId is set. */
-    public record Microsoft(String clientId, String clientSecret, String tenantId) {}
+    /** Google OAuth client (Google Cloud console). Google sign-in is on only when clientId is set. */
+    public record Google(String clientId, String clientSecret) {}
 
     /**
-     * file: allocation sheet to load on an empty database ("file:data/allocation.csv"); blank = admin only.
-     * defaultPassword: one shared password for seeded students (tests/demo only); blank = random per student.
-     * adminPassword: blank = a random one is generated and printed once in the log.
+     * file: allocation sheet loaded into an empty database ("file:data/allocation.csv").
+     * defaultPassword: the password every seeded student gets.
+     * emailDomain: seeded emails are first_name.second_name@emailDomain.
      */
-    public record Seed(boolean enabled, String file, String defaultPassword, String adminRollNo,
-                       String adminEmail, String adminPassword) {}
-
-    /** True if the email belongs to the college domain, e.g. someone@iiitb.ac.in. */
-    public boolean isCollegeEmail(String email) {
-        return email != null && email.toLowerCase().endsWith("@" + allowedEmailDomain.toLowerCase());
-    }
+    public record Seed(boolean enabled, String file, String defaultPassword, String emailDomain) {}
 }

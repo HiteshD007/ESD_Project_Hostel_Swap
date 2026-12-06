@@ -18,8 +18,8 @@ export default function Inbox() {
     if (!confirm(`Swap your room ${user.room?.label} with ${r.createdBy.name} (${r.requesterCurrentRoom?.label})?\n\nThe rooms change immediately.`)) return
     action.run(() => api(`/api/requests/${r.id}/accept`, { method: 'POST' }), `Done! You are now in ${r.requesterCurrentRoom?.label}.`).then(reload)
   }
-  const reject = (r) => confirm(`Reject ${r.createdBy.name}'s request for your room?`) &&
-    action.run(() => api(`/api/requests/${r.id}/reject`, { method: 'POST' }), 'Request rejected.').then(reload)
+  const decline = (r) => confirm(`Decline ${r.createdBy.name}'s request for your room?`) &&
+    action.run(() => api(`/api/requests/${r.id}/reject`, { method: 'POST' }), 'Request declined.').then(reload)
 
   return (
     <div className="grid gap-5">
@@ -36,8 +36,8 @@ export default function Inbox() {
             <RequestCard key={r.id} r={r} perspective="incoming">
               <Button disabled={action.busy} onClick={() => accept(r)}>Accept swap</Button>
               {r.targetType === 'ROOM'
-                ? <Button variant="outline" className="text-destructive hover:text-destructive" disabled={action.busy} onClick={() => reject(r)}>Reject</Button>
-                : <span className="text-xs text-muted-foreground">Open to everyone who matches, so it can't be rejected. Ignore it if you're not interested.</span>}
+                ? <Button variant="outline" className="text-destructive hover:text-destructive" disabled={action.busy} onClick={() => decline(r)}>Decline</Button>
+                : <span className="text-xs text-muted-foreground">Open to everyone who matches, so it can't be declined. Ignore it if you're not interested.</span>}
             </RequestCard>
           ))}
     </div>

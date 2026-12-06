@@ -15,32 +15,20 @@ public class User extends Timestamps {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** Login username for students, e.g. MT2025001. */
+    /** Login username, e.g. MT2026001. */
     @Column(name = "roll_no", nullable = false, unique = true)
     private String rollNo;
 
-    /** College email; NULL when the allocation sheet has none. */
-    @Column(unique = true)
+    /** first_name.second_name@gmail.com; also how a Google sign-in finds the student. */
+    @Column(nullable = false, unique = true)
     private String email;
 
     @Column(nullable = false)
     private String name;
 
-    @Column(name = "email_verified", nullable = false)
-    private boolean emailVerified;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role = Role.STUDENT;
-
-    /** True while the student still has the random password from the import. */
-    @Column(name = "must_change_password", nullable = false)
-    private boolean mustChangePassword;
-
-    public User(String rollNo, String name, String email, Role role) {
+    public User(String rollNo, String name, String email) {
         this.rollNo = rollNo;
         this.name = name;
         this.email = email;
-        this.role = role;
     }
 }

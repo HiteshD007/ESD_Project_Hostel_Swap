@@ -3,38 +3,28 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- users: one row per person. Login identity lives in accounts.
--- roll_no is the username for students; role separates students from the hostel office.
--- email may be NULL: the college sheet only has room, name and roll number.
+-- users: one row per student. roll_no is the username; email is first_name.second_name@gmail.com.
 -- ---------------------------------------------------------------------
 CREATE TABLE users (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    roll_no         VARCHAR(30)  NOT NULL UNIQUE,
-    email           VARCHAR(255) UNIQUE,
-    name            VARCHAR(150) NOT NULL,
-    email_verified  BOOLEAN      NOT NULL DEFAULT FALSE,
-    role            VARCHAR(20)  NOT NULL DEFAULT 'STUDENT' CHECK (role IN ('STUDENT', 'ADMIN')),
-    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    roll_no     VARCHAR(30)  NOT NULL UNIQUE,
+    email       VARCHAR(255) NOT NULL UNIQUE,
+    name        VARCHAR(150) NOT NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
 -- ---------------------------------------------------------------------
--- accounts: how a user signs in. 'credential' = password, 'microsoft' = Azure AD OAuth.
+-- accounts: how a user signs in. 'credential' = password, 'google' = Google OAuth.
 -- ---------------------------------------------------------------------
 CREATE TABLE accounts (
-    id                        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id                   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    provider_id               VARCHAR(50)  NOT NULL,   -- 'credential' or 'microsoft'
-    account_id                VARCHAR(255) NOT NULL,   -- Microsoft object id, or the roll number for 'credential'
-    password_hash             TEXT,                    -- only when provider_id = 'credential'
-    access_token              TEXT,
-    refresh_token             TEXT,
-    id_token                  TEXT,
-    access_token_expires_at   TIMESTAMPTZ,
-    refresh_token_expires_at  TIMESTAMPTZ,
-    scope                     TEXT,
-    created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id    VARCHAR(50)  NOT NULL,   -- 'credential' or 'google'
+    account_id     VARCHAR(255) NOT NULL,   -- Google subject id, or the roll number for 'credential'
+    password_hash  TEXT,                    -- only when provider_id = 'credential'
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_provider_account UNIQUE (provider_id, account_id),
     CONSTRAINT chk_credential_password CHECK (
@@ -45,8 +35,22 @@ CREATE TABLE accounts (
 CREATE INDEX idx_accounts_user_id ON accounts(user_id);
 
 -- ---------------------------------------------------------------------
+-- refresh_tokens: long-lived tokens that get a new short-lived access token (JWT).
+-- Only a SHA-256 hash is stored. Each refresh revokes the used token and issues a new one; logout revokes it.
+-- ---------------------------------------------------------------------
+CREATE TABLE refresh_tokens (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  CHAR(64)    NOT NULL UNIQUE,   -- hex SHA-256 of the token the client holds
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_refresh_tokens_user ON refresh_tokens(user_id);
+
+-- ---------------------------------------------------------------------
 -- hostel_room_allocation: the current room of each student.
--- The college writes rooms as L103A / B521A: L = Lilavati, B = Bhaskara, room = "103A", floor = 1.
+-- Room codes: L103A / B521A: L = Lilavati, B = Bhaskara, room = "103A", floor = 1.
 -- ---------------------------------------------------------------------
 CREATE TABLE hostel_room_allocation (
     id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -65,7 +69,7 @@ CREATE TABLE hostel_room_allocation (
 --   to_hostel + to_floor           = any room on that floor
 --   to_hostel + to_floor + to_room = that room
 -- When accepted, to_floor / to_room are filled with the room actually received,
--- and from_* keeps the room given up, so accepted rows are the swap history.
+-- and from_* keeps the room given up.
 -- ---------------------------------------------------------------------
 CREATE TABLE room_change_request (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -78,7 +82,7 @@ CREATE TABLE room_change_request (
     from_room    VARCHAR(10) NOT NULL,
     status       VARCHAR(20) NOT NULL DEFAULT 'PENDING'
                  CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'CLOSED')),
-    accepted_by  UUID REFERENCES users(id) ON DELETE SET NULL,   -- student who accepted (or rejected)
+    accepted_by  UUID REFERENCES users(id) ON DELETE SET NULL,   -- student who accepted (or declined)
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     resolved_at  TIMESTAMPTZ,
 
@@ -86,15 +90,3 @@ CREATE TABLE room_change_request (
 );
 -- one open request per student; after it is answered they can raise another
 CREATE UNIQUE INDEX uq_one_pending_request ON room_change_request(created_by) WHERE status = 'PENDING';
-
--- ---------------------------------------------------------------------
--- app_settings: single row with the end date set by the college. After it, no requests or acceptances.
--- ---------------------------------------------------------------------
-CREATE TABLE app_settings (
-    id                SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    request_deadline  TIMESTAMPTZ,
-    announcement      VARCHAR(500),
-    updated_by        VARCHAR(30),
-    updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-INSERT INTO app_settings (id) VALUES (1);

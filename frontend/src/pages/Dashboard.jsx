@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Inbox as InboxIcon, Plus, Send } from 'lucide-react'
 import { useApi } from '../hooks'
-import { DeadlineBanner, floorName, Loading, Notice, RequestCard } from '../components'
+import { floorName, Loading, Notice, RequestCard } from '../components'
 import { useNewRequest } from '../new-request'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -26,12 +26,11 @@ export default function Dashboard() {
   const newRequest = useNewRequest()
   if (loading && !data) return <Loading />
   if (error) return <Notice>{error}</Notice>
-  const { me, settings, incoming, openRequest } = data
+  const { me, incoming, openRequest } = data
   const room = me.room
-  const canRequest = room && !openRequest && settings.windowOpen
+  const canRequest = room && !openRequest
   return (
     <div className="grid gap-6">
-      <DeadlineBanner settings={settings} />
       <Card className="overflow-hidden bg-gradient-to-br from-white from-50% to-accent py-0">
         <CardContent className="flex flex-wrap items-center justify-between gap-6 p-6">
           <div>
@@ -40,12 +39,9 @@ export default function Dashboard() {
             {room ? <>
               <div className="font-mono text-5xl font-extrabold tracking-tight text-primary">{room.label}</div>
               <p className="mt-1 text-muted-foreground">{room.hostelName} · {floorName(room.floor)}</p>
-            </> : <p className="mt-2">No room allocated yet. Contact the hostel office.</p>}
+            </> : <p className="mt-2">No room allocated yet.</p>}
           </div>
-          <div className="flex flex-col gap-2">
-            {canRequest && <Button size="lg" onClick={() => newRequest.open()}><Plus /> New swap request</Button>}
-            <Button variant="outline" asChild><Link to="/account">View profile</Link></Button>
-          </div>
+          {canRequest && <Button size="lg" onClick={() => newRequest.open()}><Plus /> New swap request</Button>}
         </CardContent>
       </Card>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -59,13 +55,13 @@ export default function Dashboard() {
       <Card>
         <CardHeader>
           <CardTitle>How it works</CardTitle>
-          <CardDescription>One open request at a time. Every swap is kept in your history.</CardDescription>
+          <CardDescription>One open request at a time.</CardDescription>
         </CardHeader>
         <CardContent>
           <ol className="grid gap-3 text-sm sm:grid-cols-3">
             {[
               ['Ask', <>Open a <strong>new request</strong> for the other hostel, a floor, a room or a student.</>],
-              ['Match', <>Students whose room matches see it in <Link className="text-primary underline-offset-4 hover:underline" to="/inbox">Available swaps</Link>. A requested room's occupant can reject it.</>],
+              ['Match', <>Students whose room matches see it in <Link className="text-primary underline-offset-4 hover:underline" to="/inbox">Available swaps</Link>. A requested room's occupant can decline it.</>],
               ['Swap', <>When someone <strong>accepts</strong>, the two rooms swap immediately and you can ask again.</>],
             ].map(([title, text], i) => (
               <li key={title} className="flex gap-3">

@@ -1,12 +1,9 @@
 package com.example.esd.service;
 
 import com.example.esd.config.AppProperties;
-import com.example.esd.dto.Dtos.Credential;
-import com.example.esd.dto.Dtos.ImportResult;
-import com.example.esd.entity.Account;
-import com.example.esd.entity.Role;
-import com.example.esd.entity.User;
+import com.example.esd.entity.*;
 import com.example.esd.repository.AccountRepository;
+import com.example.esd.repository.RoomAllocationRepository;
 import com.example.esd.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,19 +13,16 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.util.*;
 
 /**
- * First start on an empty database: creates the hostel-office admin and, if SEED_FILE points to the college
- * sheet, the students. The sheet is never in git: on a server leave SEED_FILE empty and upload it from
- * Admin → Import / export instead.
+ * On an empty database: loads the allocation sheet (SEED_FILE, "Rooms for MT2026,Name,Roll Number").
+ * Every student gets the email first_name.second_name@gmail.com and the same password (SEED_STUDENT_PASSWORD).
  */
 @Slf4j
 @Component
@@ -37,17 +31,17 @@ public class DataSeeder implements ApplicationRunner {
     private final AppProperties props;
     private final UserRepository users;
     private final AccountRepository accounts;
-    private final ImportService importer;
+    private final RoomAllocationRepository allocations;
     private final PasswordEncoder encoder;
     private final ResourceLoader resources;
 
     @Override
+    @Transactional
     public void run(ApplicationArguments args) throws Exception {
         if (!props.seed().enabled() || users.count() > 0) return;
-        createAdmin();
         String file = props.seed().file();
         if (file == null || file.isBlank()) {
-            log.info("No SEED_FILE set: upload the allocation sheet from Admin → Import / export");
+            log.warn("No SEED_FILE set: the database has no students");
             return;
         }
         Resource sheet = resources.getResource(file.trim());
@@ -55,43 +49,62 @@ public class DataSeeder implements ApplicationRunner {
             log.warn("SEED_FILE {} not found; no students seeded", file);
             return;
         }
-        String shared = props.seed().defaultPassword();
         try (Reader in = new InputStreamReader(sheet.getInputStream(), StandardCharsets.UTF_8)) {
-            if (shared != null && !shared.isBlank()) {
-                ImportResult r = importer.importAllocation(in, encoder.encode(shared));
-                log.info("Seeded {} students with the shared SEED_STUDENT_PASSWORD (demo/tests only)", r.created());
-            } else {
-                ImportResult r = importer.importAllocation(in);
-                Path out = writeCredentials(r);
-                log.warn("Seeded {} students with random passwords. Their passwords are in {} - email them, then delete the file.",
-                        r.created(), out.toAbsolutePath());
-            }
+            int n = seed(CsvUtil.read(in));
+            log.info("Seeded {} students from {}. Email: first.second@{}, password: SEED_STUDENT_PASSWORD",
+                    n, file, props.seed().emailDomain());
         }
     }
 
-    private void createAdmin() {
-        String password = props.seed().adminPassword();
-        boolean generated = password == null || password.isBlank();
-        if (generated) password = PasswordGenerator.generate();
-        User admin = users.save(new User(props.seed().adminRollNo(), "Hostel Office", props.seed().adminEmail(), Role.ADMIN));
-        accounts.save(Account.credential(admin, encoder.encode(password)));
-        if (generated) {
-            log.warn("Created admin '{}' with generated password: {}  (shown once; change it under Account, or set ADMIN_PASSWORD)",
-                    admin.getRollNo(), password);
-        } else {
-            log.info("Created admin account '{}'", admin.getRollNo());
+    /** Header row, then one student per row. Columns are found by header: room*, name, roll*. */
+    private int seed(List<List<String>> lines) {
+        if (lines.isEmpty()) throw new IllegalStateException("The seed file is empty");
+        List<String> header = lines.getFirst();
+        int room = -1, name = -1, roll = -1;
+        for (int i = 0; i < header.size(); i++) {
+            String h = header.get(i).toLowerCase().replaceAll("[^a-z]", "");
+            if (h.startsWith("room")) room = i;
+            else if (h.startsWith("roll")) roll = i;
+            else if (h.equals("name")) name = i;
         }
+        if (room < 0 || name < 0 || roll < 0) {
+            throw new IllegalStateException("The seed file needs room, name and roll number columns, e.g. \"Rooms for MT2026,Name,Roll Number\"");
+        }
+
+        String hash = encoder.encode(props.seed().defaultPassword()); // one hash: same password for everyone
+        Set<String> emails = new HashSet<>();
+        int count = 0;
+        for (int i = 1; i < lines.size(); i++) {
+            List<String> c = lines.get(i);
+            String code = get(c, room), studentName = get(c, name), rollNo = get(c, roll).toUpperCase();
+            if (code.isEmpty() && studentName.isEmpty() && rollNo.isEmpty()) continue;
+            RoomCode rc = RoomCode.parse(code)
+                    .orElseThrow(() -> new IllegalStateException("Seed row " + c + ": room '" + code + "' is not like L103A or B568A"));
+            if (studentName.isEmpty() || rollNo.isEmpty()) throw new IllegalStateException("Seed row " + c + ": name and roll number are required");
+
+            User u = users.save(new User(rollNo, studentName, email(studentName, emails)));
+            accounts.save(Account.credential(u, hash));
+            allocations.save(new RoomAllocation(u, rc.hostel(), rc.floor(), rc.room()));
+            count++;
+        }
+        return count;
     }
 
-    /** seed-credentials-<time>.csv in the working directory (git-ignored). */
-    private Path writeCredentials(ImportResult r) throws java.io.IOException {
-        StringBuilder sb = new StringBuilder("room,name,roll_no,email,password\n");
-        for (Credential c : r.credentials()) {
-            sb.append(String.join(",", c.room(), CsvUtil.escape(c.name()), c.rollNo(),
-                    c.email() == null ? "" : c.email(), c.password())).append('\n');
-        }
-        Path out = Path.of("seed-credentials-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".csv");
-        Files.writeString(out, sb.toString());
-        return out;
+    /**
+     * "Anurag Sharma" -> anurag.sharma@gmail.com (first two words, letters only, lower case).
+     * A one-word name gives anurag@gmail.com. A repeated address gets a number: anurag.sharma2@gmail.com.
+     */
+    public String email(String name, Set<String> taken) {
+        List<String> words = Arrays.stream(name.toLowerCase().split("\\s+"))
+                .map(w -> w.replaceAll("[^a-z]", "")).filter(w -> !w.isEmpty()).limit(2).toList();
+        String local = words.isEmpty() ? "student" : String.join(".", words);
+        String domain = "@" + props.seed().emailDomain();
+        String email = local + domain;
+        for (int n = 2; !taken.add(email); n++) email = local + n + domain;
+        return email;
+    }
+
+    private static String get(List<String> c, int i) {
+        return i < c.size() ? c.get(i).trim() : "";
     }
 }

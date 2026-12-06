@@ -22,7 +22,7 @@ export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn }
  * Public endpoints never get the token: Spring's resource server rejects a stale or expired
  * bearer token with 401 even on permitAll paths, which used to break login.
  */
-const PUBLIC = ['/api/auth/', '/api/settings']
+const PUBLIC = ['/api/auth/']
 
 let refreshing = null
 /**

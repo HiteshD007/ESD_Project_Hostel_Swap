@@ -5,16 +5,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.Instant;
 import java.util.UUID;
 
-/** A way to sign in: a password ("credential") or a Microsoft account ("microsoft"). */
+/** A way to sign in: a password ("credential") or a Google account ("google"). */
 @Entity
 @Table(name = "accounts")
 @Getter @Setter @NoArgsConstructor
 public class Account extends Timestamps {
     public static final String CREDENTIAL = "credential";
-    public static final String MICROSOFT = "microsoft";
+    public static final String GOOGLE = "google";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -27,35 +26,26 @@ public class Account extends Timestamps {
     @Column(name = "provider_id", nullable = false)
     private String providerId;
 
-    /** Microsoft object id, or the roll number for credential accounts. */
+    /** Google subject id, or the roll number for credential accounts. */
     @Column(name = "account_id", nullable = false)
     private String accountId;
 
     @Column(name = "password_hash")
     private String passwordHash;
 
-    @Column(name = "access_token")
-    private String accessToken;
-
-    @Column(name = "refresh_token")
-    private String refreshToken;
-
-    @Column(name = "id_token")
-    private String idToken;
-
-    @Column(name = "access_token_expires_at")
-    private Instant accessTokenExpiresAt;
-
-    @Column(name = "refresh_token_expires_at")
-    private Instant refreshTokenExpiresAt;
-
-    private String scope;
-
     public static Account credential(User user, String passwordHash) {
+        return of(user, CREDENTIAL, user.getRollNo(), passwordHash);
+    }
+
+    public static Account google(User user, String subject) {
+        return of(user, GOOGLE, subject, null);
+    }
+
+    private static Account of(User user, String provider, String accountId, String passwordHash) {
         Account a = new Account();
         a.user = user;
-        a.providerId = CREDENTIAL;
-        a.accountId = user.getRollNo();
+        a.providerId = provider;
+        a.accountId = accountId;
         a.passwordHash = passwordHash;
         return a;
     }

@@ -1,6 +1,5 @@
 package com.example.esd.controller;
 
-import com.example.esd.config.AppProperties;
 import com.example.esd.dto.Dtos.*;
 import com.example.esd.security.CurrentUser;
 import com.example.esd.service.AuthService;
@@ -21,7 +20,6 @@ public class AuthController {
     private final TokenService tokens;
     private final QueryService query;
     private final CurrentUser current;
-    private final AppProperties props;
     private final ObjectProvider<ClientRegistrationRepository> registrations;
 
     /** Roll number or college email plus password. */
@@ -46,8 +44,8 @@ public class AuthController {
     /** Which login buttons the frontend should show. */
     @GetMapping("/auth/providers")
     public AuthProviders providers() {
-        boolean ms = registrations.getIfAvailable() != null;
-        return new AuthProviders(true, ms, ms ? "/oauth2/authorization/microsoft" : null, props.allowedEmailDomain());
+        boolean google = registrations.getIfAvailable() != null;
+        return new AuthProviders(true, google, google ? "/oauth2/authorization/google" : null);
     }
 
     @GetMapping("/me")
@@ -58,11 +56,5 @@ public class AuthController {
     @GetMapping("/me/dashboard")
     public Dashboard dashboard() {
         return query.dashboard(current.get());
-    }
-
-    /** Returns a new token pair: all other sessions of this user are signed out. */
-    @PutMapping("/me/password")
-    public LoginResponse changePassword(@Valid @RequestBody ChangePasswordRequest body) {
-        return auth.changePassword(current.get(), body);
     }
 }

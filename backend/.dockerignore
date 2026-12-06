@@ -1,7 +1,0 @@
-target/
-data/
-.env
-.env.*
-*.csv
-.idea/
-*.iml

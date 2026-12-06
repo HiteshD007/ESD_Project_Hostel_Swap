@@ -20,7 +20,6 @@ import static com.example.esd.entity.RequestStatus.*;
 
 /**
  * Request lifecycle: PENDING -> ACCEPTED (rooms swapped) | REJECTED | CANCELLED | CLOSED.
- * After the college's end date nothing can be raised or accepted.
  * A student has one pending request at a time; once it is resolved they can raise the next one.
  */
 @Service
@@ -29,12 +28,9 @@ public class RequestService {
     private final ChangeRequestRepository requests;
     private final RoomAllocationRepository allocations;
     private final UserRepository users;
-    private final SettingsService settings;
 
     @Transactional
     public ChangeRequest create(User me, CreateRequest body) {
-        settings.requireOpen();
-        if (me.getRole() != Role.STUDENT) throw ApiException.forbidden("Only students can raise requests");
         RoomAllocation mine = allocations.findByUserId(me.getId())
                 .orElseThrow(() -> ApiException.bad("You have no room allocated yet"));
         requests.findFirstByCreatedByIdAndStatus(me.getId(), PENDING).ifPresent(r -> {
@@ -86,7 +82,6 @@ public class RequestService {
     @Transactional
     public ChangeRequest accept(User me, UUID requestId) {
         ChangeRequest r = pending(requestId);
-        settings.requireOpen();
         Map<UUID, RoomAllocation> rooms = allocations.lockByUserIds(List.of(r.getCreatedBy().getId(), me.getId())).stream()
                 .collect(Collectors.toMap(x -> x.getUser().getId(), Function.identity()));
         RoomAllocation theirs = rooms.get(r.getCreatedBy().getId()), mine = rooms.get(me.getId());
@@ -131,14 +126,6 @@ public class RequestService {
         ChangeRequest r = pending(requestId);
         if (!r.getCreatedBy().getId().equals(me.getId())) throw ApiException.forbidden("Only the requester can cancel");
         r.resolve(CANCELLED);
-        return r;
-    }
-
-    /** The college closes a leftover request (e.g. after the end date). */
-    @Transactional
-    public ChangeRequest adminClose(UUID requestId) {
-        ChangeRequest r = pending(requestId);
-        r.resolve(CLOSED);
         return r;
     }
 

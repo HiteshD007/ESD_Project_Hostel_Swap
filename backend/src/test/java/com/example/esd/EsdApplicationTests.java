@@ -12,12 +12,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -49,7 +47,6 @@ class EsdApplicationTests {
     }
 
     String as(RoomAllocation a) throws Exception { return login(a.getUser().getRollNo(), "Welcome@123"); }
-    String admin() throws Exception { return login("admin", "Admin@123"); }
 
     ResultActions postJson(String token, String url, String json) throws Exception {
         return mvc.perform(post(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(json));
@@ -75,23 +72,19 @@ class EsdApplicationTests {
         return a.label();
     }
 
-    void setDeadline(Instant deadline) throws Exception {
-        mvc.perform(put("/api/admin/settings").header("Authorization", admin()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestDeadline\":\"" + deadline + "\"}"))
-                .andExpect(status().isOk());
-    }
-
     // ------------------------------------------------------------------ schema
 
     @Test
     void schemaHasTheTablesAndTheCollegeAllocation() {
         List<String> tables = jdbc.queryForList(
                 "select table_name from information_schema.tables where table_schema = 'public' order by 1", String.class);
-        assertThat(tables).contains("users", "accounts", "hostel_room_allocation", "room_change_request", "app_settings", "refresh_tokens");
+        assertThat(tables).contains("users", "accounts", "hostel_room_allocation", "room_change_request", "refresh_tokens");
         assertThat(allocations.count()).isEqualTo(153);
-        assertThat(jdbc.queryForObject("select count(*) from accounts where provider_id = 'credential'", Integer.class)).isEqualTo(154);
-        // the sheet has no emails
-        assertThat(jdbc.queryForObject("select count(*) from users where email is null", Integer.class)).isEqualTo(153);
+        assertThat(jdbc.queryForObject("select count(*) from accounts where provider_id = 'credential'", Integer.class)).isEqualTo(153);
+        // every student gets first_name.second_name@gmail.com; repeated names get a number
+        assertThat(jdbc.queryForObject("select count(*) from users where email is null", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select email from users where roll_no = 'MT2000001'", String.class)).isEqualTo("test.student@gmail.com");
+        assertThat(jdbc.queryForObject("select email from users where roll_no = 'MT2000002'", String.class)).isEqualTo("test.student2@gmail.com");
         // B568A = Bhaskara, floor 5, room 568A
         assertThat(jdbc.queryForMap("select a.hostel, a.floor, a.room from hostel_room_allocation a join users u on u.id = a.user_id"
                 + " where u.roll_no = 'MT2000142'")).containsEntry("hostel", "BHASKARA").containsEntry("floor", 5).containsEntry("room", "568A");
@@ -124,11 +117,11 @@ class EsdApplicationTests {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"MT2000001\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
-        getAs(login("MT2000001", "Welcome@123"), "/api/admin/stats").andExpect(status().isForbidden());
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound()); // there is no sign-up
         getAs(login("MT2000001", "Welcome@123"), "/api/me")
                 .andExpect(jsonPath("$.name").value("Test Student 001"))
+                .andExpect(jsonPath("$.email").value("test.student@gmail.com"))
                 .andExpect(jsonPath("$.room.label").value("L103A"))
                 .andExpect(jsonPath("$.room.floor").value(1));
     }
@@ -191,35 +184,15 @@ class EsdApplicationTests {
     }
 
     @Test
-    void changingThePasswordSignsOutOtherSessions() throws Exception {
-        String other = JsonPath.read(loginBody("MT2000001", "Welcome@123"), "$.refreshToken");
-        String body = loginBody("MT2000001", "Welcome@123");
-        String changed = mvc.perform(put("/api/me/password").header("Authorization", "Bearer " + JsonPath.read(body, "$.accessToken"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"Welcome@123\",\"newPassword\":\"NewPass@123\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        refresh(other).andExpect(status().isUnauthorized());
-        refresh(JsonPath.read(body, "$.refreshToken")).andExpect(status().isUnauthorized());
-        refresh(JsonPath.read(changed, "$.refreshToken")).andExpect(status().isOk()); // this session continues
-        login("MT2000001", "NewPass@123");
-    }
-
-    ResultActions loginAs(String role, String user, String password) throws Exception {
-        return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + user + "\",\"password\":\"" + password + "\",\"role\":\"" + role + "\"}"));
+    void loginWithEmailAndTheSharedPassword() throws Exception {
+        getAs(login("Test.Student2@gmail.com", "Welcome@123"), "/api/me").andExpect(jsonPath("$.rollNo").value("MT2000002"));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"nobody@gmail.com\",\"password\":\"Welcome@123\"}")).andExpect(status().isUnauthorized());
     }
 
     @Test
-    void studentAndAdminLoginOnlyAcceptTheirOwnAccounts() throws Exception {
-        loginAs("STUDENT", "MT2000001", "Welcome@123").andExpect(status().isOk());
-        loginAs("ADMIN", "admin", "Admin@123").andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("ADMIN"));
-        loginAs("ADMIN", "MT2000001", "Welcome@123").andExpect(status().isUnauthorized());
-        loginAs("STUDENT", "admin", "Admin@123").andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void microsoftButtonIsHiddenWithoutCredentials() throws Exception {
-        mvc.perform(get("/api/auth/providers")).andExpect(jsonPath("$.microsoft").value(false));
+    void googleButtonIsHiddenWithoutCredentials() throws Exception {
+        mvc.perform(get("/api/auth/providers")).andExpect(jsonPath("$.google").value(false));
     }
 
     // ------------------------------------------------------------------ requests
@@ -241,8 +214,7 @@ class EsdApplicationTests {
                 .andExpect(jsonPath("$.receivedRoom.label").value(lb));
         assertThat(roomOf(ra)).isEqualTo(lb);
         assertThat(roomOf(rb)).isEqualTo(la);
-        getAs(ta, "/api/history/me").andExpect(jsonPath("$[0].fromRoom.label").value(la));
-        getAs(tb, "/api/history/me").andExpect(jsonPath("$.length()").value(1));
+        getAs(tb, "/api/requests/responded").andExpect(jsonPath("$[0].fromRoom.label").value(la));
         // uq_hostel_room is deferred to commit: check it now, it must hold after the swap
         jdbc.execute("SET CONSTRAINTS uq_hostel_room IMMEDIATE");
     }
@@ -316,157 +288,34 @@ class EsdApplicationTests {
         getAs(tb, "/api/requests/" + bOwn).andExpect(jsonPath("$.status").value("CLOSED"));
     }
 
-    // ------------------------------------------------------------------ deadline
-
     @Test
-    void afterTheEndDateNothingCanBeRequestedOrAccepted() throws Exception {
-        RoomAllocation a = rooms(in(Hostel.LILAVATI)).get(20), b = rooms(in(Hostel.BHASKARA)).get(20), c = rooms(in(Hostel.LILAVATI)).get(21);
-        String la = a.label();
+    void requesterCanCancelAnOpenRequest() throws Exception {
+        RoomAllocation a = rooms(in(Hostel.LILAVATI)).get(20), b = rooms(in(Hostel.BHASKARA)).get(20);
         String req = id(postJson(as(a), "/api/requests", "{\"targetRollNo\":\"" + b.getUser().getRollNo() + "\"}"));
-        setDeadline(Instant.now().minusSeconds(60));
-        getAs(as(a), "/api/settings").andExpect(jsonPath("$.windowOpen").value(false));
-        postJson(as(b), "/api/requests/" + req + "/accept", "").andExpect(status().isForbidden());
-        postJson(as(c), "/api/requests", "{\"toHostel\":\"BHASKARA\"}").andExpect(status().isForbidden());
-        assertThat(roomOf(a.getUser().getRollNo())).isEqualTo(la);
-        // the college can still close leftover requests
-        postJson(admin(), "/api/admin/requests/" + req + "/reject", "").andExpect(jsonPath("$.status").value("CLOSED"));
+        postJson(as(b), "/api/requests/" + req + "/cancel", "").andExpect(status().isForbidden());
+        postJson(as(a), "/api/requests/" + req + "/cancel", "").andExpect(jsonPath("$.status").value("CANCELLED"));
+        postJson(as(b), "/api/requests/" + req + "/accept", "").andExpect(status().isConflict());
     }
+
+    // ------------------------------------------------------------------ seeding
+
+    @Autowired com.example.esd.service.DataSeeder seeder;
 
     @Test
-    void beforeTheEndDateSwapsWorkNormally() throws Exception {
-        RoomAllocation a = rooms(in(Hostel.LILAVATI)).get(22), b = rooms(in(Hostel.BHASKARA)).get(22);
-        setDeadline(Instant.now().plusSeconds(3600));
-        String req = id(postJson(as(a), "/api/requests", "{\"targetRollNo\":\"" + b.getUser().getRollNo() + "\"}"));
-        postJson(as(b), "/api/requests/" + req + "/accept", "").andExpect(jsonPath("$.status").value("ACCEPTED"));
+    void seededEmailIsTheFirstTwoWordsOfTheName() {
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        assertThat(seeder.email("Anurag Sharma", taken)).isEqualTo("anurag.sharma@gmail.com");
+        assertThat(seeder.email("HARSH SURESHBHAI PATEL", taken)).isEqualTo("harsh.sureshbhai@gmail.com");
+        assertThat(seeder.email("Pritam", taken)).isEqualTo("pritam@gmail.com");
+        assertThat(seeder.email("E Sai Mohan", taken)).isEqualTo("e.sai@gmail.com");
+        assertThat(seeder.email("anurag  sharma", taken)).isEqualTo("anurag.sharma2@gmail.com");
     }
 
-    // ------------------------------------------------------------------ admin
-
-    @Test
-    void importTakesTheCollegeSheetAsIsAndExportReflectsIt() throws Exception {
-        String csv = """
-                Rooms for MT2026,Name,Roll Number
-                L104A,Test Student 001,MT2000001
-                L103A,Test Student 002,MT2000002
-                B199A,New Student,MT2099001
-                """;
-        mvc.perform(multipart("/api/admin/allocations/import")
-                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes()))
-                        .header("Authorization", admin()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created").value(1))
-                .andExpect(jsonPath("$.moved").value(2));
-        assertThat(roomOf("MT2000001")).isEqualTo("L104A");
-        assertThat(roomOf("MT2000002")).isEqualTo("L103A");
-        assertThat(roomOf("MT2099001")).isEqualTo("B199A");
-        String out = getAs(admin(), "/api/admin/allocations/export").andReturn().getResponse().getContentAsString();
-        assertThat(out).startsWith("room,name,roll_no,email\n").contains("B199A,New Student,MT2099001,\n");
-    }
-
-    @Test
-    void importedStudentsGetTheirOwnRandomPasswordAndMustChangeIt() throws Exception {
-        String csv = """
-                Rooms for MT2026,Name,Roll Number
-                B199A,New Student,MT2099001
-                B198A,Other Student,MT2099002
-                L103A,Test Student 001,MT2000001
-                """;
-        String body = mvc.perform(multipart("/api/admin/allocations/import")
-                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes()))
-                        .header("Authorization", admin()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created").value(2))
-                .andExpect(jsonPath("$.credentials.length()").value(2))   // only NEW students get a password
-                .andReturn().getResponse().getContentAsString();
-        String p1 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099001')].password").get(0);
-        String p2 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099002')].password").get(0);
-        assertThat(p1).matches("[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}").isNotEqualTo(p2);
-        assertThat(JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099001')].room")).containsExactly("B199A");
-        // plain passwords are not stored anywhere
-        assertThat(jdbc.queryForObject("select count(*) from accounts where password_hash like ?", Integer.class, "%" + p1 + "%")).isZero();
-        // nobody can use someone else's password
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"MT2099002\",\"password\":\"" + p1 + "\"}")).andExpect(status().isUnauthorized());
-
-        String token = login("MT2099001", p1);
-        getAs(token, "/api/me").andExpect(status().isOk()).andExpect(jsonPath("$.mustChangePassword").value(true));
-        getAs(token, "/api/requests/mine").andExpect(status().isForbidden());   // blocked until changed
-        String changed = mvc.perform(put("/api/me/password").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"" + p1 + "\",\"newPassword\":\"MyOwnPass@1\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.user.mustChangePassword").value(false))
-                .andReturn().getResponse().getContentAsString();
-        getAs("Bearer " + JsonPath.read(changed, "$.accessToken"), "/api/requests/mine").andExpect(status().isOk());
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"MT2099001\",\"password\":\"" + p1 + "\"}")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void lostPasswordFileCanBeRegeneratedForStudentsWhoHaveNotSignedIn() throws Exception {
-        String csv = """
-                Rooms for MT2026,Name,Roll Number
-                B199A,New Student,MT2099001
-                B198A,Other Student,MT2099002
-                """;
-        String body = mvc.perform(multipart("/api/admin/allocations/import")
-                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes())).header("Authorization", admin()))
-                .andReturn().getResponse().getContentAsString();
-        String old1 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099001')].password").get(0);
-        String old2 = JsonPath.<List<String>>read(body, "$.credentials[?(@.rollNo == 'MT2099002')].password").get(0);
-        // the second student signs in and picks their own password
-        mvc.perform(put("/api/me/password").header("Authorization", login("MT2099002", old2)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"currentPassword\":\"" + old2 + "\",\"newPassword\":\"Mine@12345\"}")).andExpect(status().isOk());
-        getAs(admin(), "/api/admin/stats").andExpect(jsonPath("$.notSignedIn").value(1));
-
-        // uploading the same sheet again creates no passwords: both students already exist
-        mvc.perform(multipart("/api/admin/allocations/import")
-                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes())).header("Authorization", admin()))
-                .andExpect(jsonPath("$.created").value(0)).andExpect(jsonPath("$.credentials.length()").value(0));
-
-        String regen = mvc.perform(post("/api/admin/students/reset-passwords-not-signed-in").header("Authorization", admin()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].rollNo").value("MT2099001")).andExpect(jsonPath("$[0].room").value("B199A"))
-                .andReturn().getResponse().getContentAsString();
-        String fresh = JsonPath.read(regen, "$[0].password");
-        assertThat(fresh).isNotEqualTo(old1);
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"MT2099001\",\"password\":\"" + old1 + "\"}")).andExpect(status().isUnauthorized());
-        login("MT2099001", fresh);
-        login("MT2099002", "Mine@12345");   // untouched
-    }
-
-    @Test
-    void adminCanResetAStudentsPassword() throws Exception {
-        String oldRefresh = JsonPath.read(loginBody("MT2000001", "Welcome@123"), "$.refreshToken");
-        String body = mvc.perform(post("/api/admin/students/mt2000001/reset-password").header("Authorization", admin()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.rollNo").value("MT2000001"))
-                .andReturn().getResponse().getContentAsString();
-        String fresh = JsonPath.read(body, "$.password");
-        refresh(oldRefresh).andExpect(status().isUnauthorized());                 // signed out everywhere
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"MT2000001\",\"password\":\"Welcome@123\"}")).andExpect(status().isUnauthorized());
-        getAs(login("MT2000001", fresh), "/api/me").andExpect(jsonPath("$.mustChangePassword").value(true));
-        mvc.perform(post("/api/admin/students/admin/reset-password").header("Authorization", admin())).andExpect(status().isNotFound());
-        mvc.perform(post("/api/admin/students/MT2000002/reset-password").header("Authorization", login("MT2000002", "Welcome@123")))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void importRejectsBadRoomCodesAndImportsNothing() throws Exception {
-        String csv = """
-                Rooms for MT2026,Name,Roll Number
-                L104A,Test Student 001,MT2000001
-                X12,Someone,MT2099002
-                """;
-        mvc.perform(multipart("/api/admin/allocations/import")
-                        .file(new MockMultipartFile("file", "a.csv", "text/csv", csv.getBytes()))
-                        .header("Authorization", admin()))
-                .andExpect(status().isBadRequest());
-        assertThat(roomOf("MT2000001")).isEqualTo("L103A");
-    }
+    // ------------------------------------------------------------------ hostels
 
     @Test
     void hostelBrowse() throws Exception {
-        String t = admin();
+        String t = login("MT2000001", "Welcome@123");
         getAs(t, "/api/hostels").andExpect(jsonPath("$[0].hostel").value("LILAVATI"))
                 .andExpect(jsonPath("$[0].floors.length()").value(5))
                 .andExpect(jsonPath("$[1].floors.length()").value(4));

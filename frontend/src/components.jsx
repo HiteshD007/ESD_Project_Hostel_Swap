@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CheckCircle2, Info, Loader2, Megaphone, TriangleAlert } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, Info, Loader2, TriangleAlert } from 'lucide-react'
 import { fmtDate } from './api'
 import { Alert as UiAlert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -8,11 +8,10 @@ import { cn } from '@/lib/utils'
 const STATUS = {
   PENDING: ['info', 'Pending'],
   ACCEPTED: ['success', 'Accepted · swapped'],
-  REJECTED: ['destructive', 'Rejected'],
+  REJECTED: ['destructive', 'Declined'],
   CANCELLED: ['muted', 'Cancelled'],
   CLOSED: ['muted', 'Closed'],
 }
-export const STATUS_LABEL = Object.fromEntries(Object.entries(STATUS).map(([k, [, v]]) => [k, v]))
 
 export const StatusBadge = ({ status }) => {
   const [variant, text] = STATUS[status] || ['muted', status]
@@ -35,22 +34,6 @@ export const Notice = ({ kind = 'destructive', icon, children }) => {
 export const Loading = ({ className }) => (
   <div className={cn('flex items-center gap-2 py-8 text-sm text-muted-foreground', className)}>
     <Loader2 className="size-4 animate-spin" /> Loading…
-  </div>
-)
-
-/** Prominent "working on it" panel with an indeterminate progress bar. Renders nothing when not busy. */
-export const Busy = ({ show, title, children }) => !show ? null : (
-  <div role="status" aria-live="polite" className="overflow-hidden rounded-lg border border-primary/25 bg-accent">
-    <div className="flex items-start gap-3 p-4">
-      <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-primary" />
-      <div className="text-sm">
-        <div className="font-medium text-accent-foreground">{title}</div>
-        {children && <div className="mt-0.5 text-muted-foreground">{children}</div>}
-      </div>
-    </div>
-    <div className="h-1 w-full bg-primary/15">
-      <div className="h-full w-1/3 animate-[busy_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
-    </div>
   </div>
 )
 
@@ -106,12 +89,11 @@ export function Steps({ status }) {
 }
 
 /**
- * perspective: 'mine' (I raised it), 'incoming' (someone else raised it, I may answer it)
- * or 'admin' (hostel office view of both sides).
+ * perspective: 'mine' (I raised it) or 'incoming' (someone else raised it, I may answer it).
  */
 export function RequestCard({ r, children, perspective = 'mine' }) {
   const open = r.status === 'PENDING'
-  const verb = r.status === 'REJECTED' ? 'Rejected' : 'Accepted'
+  const verb = r.status === 'REJECTED' ? 'Declined' : 'Accepted'
   return (
     <Card className="gap-0 py-5">
       <CardContent className="space-y-3">
@@ -125,20 +107,7 @@ export function RequestCard({ r, children, perspective = 'mine' }) {
           <StatusBadge status={r.status} />
         </div>
         <div className="space-y-1 text-sm">
-          {perspective === 'admin' ? (
-            r.status === 'ACCEPTED' ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Person s={r.createdBy} /> <ArrowRight className="size-3.5 text-muted-foreground" /> <RoomTag room={r.receivedRoom} />
-                <span className="text-muted-foreground">·</span>
-                <Person s={r.acceptedBy} /> <ArrowRight className="size-3.5 text-muted-foreground" /> <RoomTag room={r.fromRoom} />
-              </div>
-            ) : (
-              <div>
-                {open ? 'Currently in' : 'From'} <RoomTag room={open ? r.requesterCurrentRoom : r.fromRoom} />
-                {r.status === 'REJECTED' && r.acceptedBy && <span className="text-muted-foreground"> · rejected by {r.acceptedBy.name} ({r.acceptedBy.rollNo})</span>}
-              </div>
-            )
-          ) : perspective === 'incoming' && open ? (
+          {perspective === 'incoming' && open ? (
             <div>You would move to <RoomTag room={r.requesterCurrentRoom} /> <span className="text-muted-foreground">({r.requesterCurrentRoom?.hostelName}, {floorName(r.requesterCurrentRoom?.floor)})</span></div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">From <RoomTag room={r.fromRoom} />{r.receivedRoom && <><ArrowRight className="size-3.5 text-muted-foreground" /><RoomTag room={r.receivedRoom} /></>}</div>
@@ -153,15 +122,3 @@ export function RequestCard({ r, children, perspective = 'mine' }) {
   )
 }
 
-export function DeadlineBanner({ settings }) {
-  if (!settings) return null
-  const { requestDeadline, windowOpen, announcement } = settings
-  return (
-    <>
-      {announcement && <Notice kind="info" icon={Megaphone}>{announcement}</Notice>}
-      {requestDeadline && (windowOpen
-        ? <Notice kind="info">Swap window closes on <strong>{fmtDate(requestDeadline)}</strong>.</Notice>
-        : <Notice kind="warning">The swap window closed on <strong>{fmtDate(requestDeadline)}</strong>. Requests can no longer be raised or accepted. Contact the hostel office.</Notice>)}
-    </>
-  )
-}
