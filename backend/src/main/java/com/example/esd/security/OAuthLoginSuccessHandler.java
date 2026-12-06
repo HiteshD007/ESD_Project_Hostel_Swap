@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
@@ -64,8 +65,13 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
 
     public void onFailure(HttpServletRequest request, HttpServletResponse response,
                           AuthenticationException e) throws IOException {
-        log.warn("Google login failed: {}", e.getMessage());
-        redirect(response, "error=" + enc("Google sign-in failed"));
+        String detail = e.getMessage();
+        if (e instanceof OAuth2AuthenticationException oauth) {
+            var err = oauth.getError();
+            detail = err.getErrorCode() + (err.getDescription() == null ? "" : ": " + err.getDescription());
+        }
+        log.warn("Google login failed: {}", detail, e);
+        redirect(response, "error=" + enc("Google sign-in failed (" + detail + ")"));
     }
 
     private void redirect(HttpServletResponse response, String fragment) throws IOException {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Loading, Notice } from '../components'
@@ -10,7 +10,11 @@ export default function OAuthCallback() {
   const { loginWithTokens } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState(null)
+  // StrictMode runs effects twice in development; the URL is read (and cleared) only once
+  const handled = useRef(false)
   useEffect(() => {
+    if (handled.current) return
+    handled.current = true
     const params = new URLSearchParams(window.location.hash.slice(1))
     window.history.replaceState(null, '', window.location.pathname)
     const accessToken = params.get('accessToken')
