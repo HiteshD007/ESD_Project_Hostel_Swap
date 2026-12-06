@@ -66,12 +66,6 @@ public class TokenService {
         if (t != null && t.getRevokedAt() == null) t.setRevokedAt(Instant.now());
     }
 
-    /** Log the user out everywhere (e.g. after a password change). */
-    @Transactional
-    public void revokeAll(User user) {
-        refreshTokens.revokeAllForUser(user.getId(), Instant.now());
-    }
-
     private RefreshToken find(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return null;
         return refreshTokens.lockByHash(hash(refreshToken.trim())).orElse(null);

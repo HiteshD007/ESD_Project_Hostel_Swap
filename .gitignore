@@ -2,21 +2,14 @@
 .env
 .env.*
 !.env.example
-**/seed/allocation*.csv
-*credentials*.csv
-*Room Allocation*.csv
+backend/data/
 
 # ---- build output / dependencies ----
 node_modules/
 dist/
 target/
 
-# ---- IDE / tooling ----
+# ---- IDE ----
 .idea/
 .vscode/
 *.iml
-.github/modernize/
-HELP.md
-
-# Real allocation sheet for local seeding (never committed)
-backend/data/

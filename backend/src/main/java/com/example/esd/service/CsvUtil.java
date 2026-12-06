@@ -6,7 +6,7 @@ import java.io.Reader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Minimal RFC 4180 reader/writer (quoted fields, embedded commas and quotes). */
+/** Minimal RFC 4180 reader (quoted fields, embedded commas and quotes). */
 final class CsvUtil {
     private CsvUtil() {}
 
@@ -39,10 +39,5 @@ final class CsvUtil {
         }
         out.add(cur.toString().trim());
         return out;
-    }
-
-    static String escape(Object v) {
-        String s = v == null ? "" : v.toString();
-        return s.contains(",") || s.contains("\"") || s.contains("\n") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
     }
 }
