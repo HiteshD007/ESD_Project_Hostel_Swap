@@ -78,14 +78,19 @@ public class RequestService {
         r.setToRoom(room.getRoom());
     }
 
-    /** A matching student accepts: the two rooms swap immediately. */
+    /**
+     * A matching student accepts: the two rooms swap immediately.
+     * Lock order: first both room rows (in id order), then the request row. Every accept takes its locks in this
+     * order, so two accepts that involve the same students wait for each other instead of deadlocking.
+     */
     @Transactional
     public ChangeRequest accept(User me, UUID requestId) {
-        ChangeRequest r = pending(requestId);
-        Map<UUID, RoomAllocation> rooms = allocations.lockByUserIds(List.of(r.getCreatedBy().getId(), me.getId())).stream()
+        UUID requester = requests.findCreatorId(requestId).orElseThrow(() -> ApiException.notFound("Request"));
+        if (requester.equals(me.getId())) throw ApiException.bad("You cannot accept your own request");
+        Map<UUID, RoomAllocation> rooms = allocations.lockByUserIds(List.of(requester, me.getId())).stream()
                 .collect(Collectors.toMap(x -> x.getUser().getId(), Function.identity()));
-        RoomAllocation theirs = rooms.get(r.getCreatedBy().getId()), mine = rooms.get(me.getId());
-        if (r.getCreatedBy().getId().equals(me.getId())) throw ApiException.bad("You cannot accept your own request");
+        ChangeRequest r = pending(requestId);
+        RoomAllocation theirs = rooms.get(requester), mine = rooms.get(me.getId());
         if (!r.matches(mine)) throw ApiException.forbidden("Your room does not match this request");
         if (theirs == null) throw ApiException.conflict("The requester no longer has a room");
 

@@ -297,20 +297,6 @@ class EsdApplicationTests {
         postJson(as(b), "/api/requests/" + req + "/accept", "").andExpect(status().isConflict());
     }
 
-    // ------------------------------------------------------------------ seeding
-
-    @Autowired com.example.esd.service.DataSeeder seeder;
-
-    @Test
-    void seededEmailIsTheFirstTwoWordsOfTheName() {
-        java.util.Set<String> taken = new java.util.HashSet<>();
-        assertThat(seeder.email("Anurag Sharma", taken)).isEqualTo("anurag.sharma@gmail.com");
-        assertThat(seeder.email("HARSH SURESHBHAI PATEL", taken)).isEqualTo("harsh.sureshbhai@gmail.com");
-        assertThat(seeder.email("Pritam", taken)).isEqualTo("pritam@gmail.com");
-        assertThat(seeder.email("E Sai Mohan", taken)).isEqualTo("e.sai@gmail.com");
-        assertThat(seeder.email("anurag  sharma", taken)).isEqualTo("anurag.sharma2@gmail.com");
-    }
-
     // ------------------------------------------------------------------ hostels
 
     @Test

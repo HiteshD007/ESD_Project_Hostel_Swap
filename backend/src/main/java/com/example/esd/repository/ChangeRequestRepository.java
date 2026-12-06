@@ -19,6 +19,10 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
     @Query("select r from ChangeRequest r where r.id = :id")
     Optional<ChangeRequest> lockById(@Param("id") UUID id);
 
+    /** Only the requester's id (no entity is loaded, so a later lockById reads the row fresh). */
+    @Query("select r.createdBy.id from ChangeRequest r where r.id = :id")
+    Optional<UUID> findCreatorId(@Param("id") UUID id);
+
     List<ChangeRequest> findByCreatedByIdOrderByCreatedAtDesc(UUID userId);
 
     List<ChangeRequest> findByAcceptedByIdOrderByResolvedAtDesc(UUID userId);

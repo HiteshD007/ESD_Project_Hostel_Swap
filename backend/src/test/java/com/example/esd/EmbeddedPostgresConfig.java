@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Bean;
 import javax.sql.DataSource;
 import java.io.IOException;
 
-/** Starts a throwaway PostgreSQL so tests run the real Flyway schema (no Docker, no local password). */
+/** Starts a throwaway PostgreSQL so tests run the real SQL scripts (no Docker, no local password). */
 @TestConfiguration(proxyBeanMethods = false)
 public class EmbeddedPostgresConfig {
     @Bean(destroyMethod = "close")

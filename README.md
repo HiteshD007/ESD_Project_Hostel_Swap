@@ -5,7 +5,7 @@ swap request, and a matching student accepts or declines it.
 
 | Part | Tech | Folder |
 |---|---|---|
-| Backend | Spring Boot 4, Java 21, Spring Security (JWT + Google OAuth2), JPA, Flyway | `backend/` |
+| Backend | Spring Boot 4, Java 21, Spring Security (JWT + Google OAuth2), JPA | `backend/` |
 | Database | PostgreSQL | |
 | Frontend | React 19 + Vite, Tailwind CSS v4 + shadcn/ui | `frontend/` |
 
@@ -26,7 +26,13 @@ My requests (status of what I sent and answered).
 
 ## Database
 
-Schema: `backend/src/main/resources/db/migration/V1__init.sql`, applied by Flyway on startup.
+Database scripts in `backend/db/`, run in this order:
+
+| Script | What it does |
+|---|---|
+| `create_tables.sql` | Drops and creates the five tables: columns, primary keys, NOT NULL, defaults |
+| `alter_tables.sql` | Adds foreign keys, UNIQUE and CHECK constraints, indexes |
+| `insert_data.sql` | Inserts the 153 students, a password account for each, and their current rooms |
 
 | Table | Purpose |
 |---|---|
@@ -44,9 +50,13 @@ Rooms follow the college's codes: `B521A` = **B**haskara, floor **5**, room `521
 ## Run locally
 
 ### 1. Database
-```sql
-CREATE DATABASE hostel_swap;
+```powershell
+psql -U postgres -c "CREATE DATABASE hostel_swap"
+psql -U postgres -d hostel_swap -v ON_ERROR_STOP=1 -f backend/db/create_tables.sql -f backend/db/alter_tables.sql -f backend/db/insert_data.sql
 ```
+Every student signs in with roll number or `first_name.second_name@gmail.com` (first two words of the name,
+lower case; a repeat gets a number) and the password `Welcome@123`.
+Running the three scripts again resets the database to the original allocation.
 
 ### 2. Backend
 ```powershell
@@ -56,18 +66,7 @@ copy .env.example .env   # fill in DB_PASSWORD, JWT_SECRET (and GOOGLE_* for Goo
 ```
 Write `.env` lines as `KEY=value` **without quotes**. Real environment variables override the file.
 
-On an **empty** database the students are seeded from `backend/data/allocation.csv` (git-ignored):
-
-- email: first two words of the name, lower case, letters only, `@gmail.com`
-  (`Anurag Sharma` → `anurag.sharma@gmail.com`, `Pritam` → `pritam@gmail.com`; a repeat gets a number: `name.surname2@gmail.com`)
-- password: `SEED_STUDENT_PASSWORD` (default `Welcome@123`) for everyone
-
-To reseed, recreate the database and restart:
-```sql
-DROP DATABASE hostel_swap; CREATE DATABASE hostel_swap;
-```
-
-Tests start a throwaway embedded PostgreSQL, so they need no local database: `./mvnw test`.
+Tests start a throwaway embedded PostgreSQL built by the same scripts (with fake students), so they need no local database: `./mvnw test`.
 
 ### 3. Frontend
 ```powershell
@@ -86,9 +85,6 @@ npm run dev              # http://localhost:5173
 | `ACCESS_TOKEN_MINUTES`, `REFRESH_TOKEN_DAYS` | 15, 7 | Access token life; how long a student stays signed in |
 | `FRONTEND_URL` | http://localhost:5173 | Where Google sign-in redirects back to |
 | `CORS_ORIGINS` | http://localhost:5173 | Comma-separated allowed origins |
-| `SEED_FILE` | file:data/allocation.csv | Sheet loaded into an empty database |
-| `SEED_STUDENT_PASSWORD` | Welcome@123 | Password every seeded student gets |
-| `SEED_EMAIL_DOMAIN` | gmail.com | Seeded emails are `first_name.second_name@<this>` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty (button hidden) | Google sign-in. Turns on by itself when `GOOGLE_CLIENT_ID` is set |
 
 ### Google sign-in setup
@@ -100,15 +96,6 @@ npm run dev              # http://localhost:5173
 3. Copy the client ID and secret into `backend/.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and restart.
 4. The login page shows **Sign in with Google**. It signs in the student whose email equals the Google account's
    (verified) email; the link is remembered after the first sign-in.
-
-## Allocation CSV format
-```
-Rooms for MT2026,Name,Roll Number
-L103A,Asha Example,MT2026XXX
-B568A,Ravi Example,MT2026YYY
-```
-Columns are found by header (any column starting with `room`, `roll`, and `name`), in any order.
-A bad row stops startup with a message.
 
 ## API
 
