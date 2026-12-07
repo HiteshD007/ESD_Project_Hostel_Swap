@@ -6,7 +6,7 @@ swap request, and a matching student accepts or declines it.
 | Part | Tech | Folder |
 |---|---|---|
 | Backend | Spring Boot 4, Java 21, Spring Security (JWT + Google OAuth2), JPA | `backend/` |
-| Database | PostgreSQL | |
+| Database | MySQL 8.0.19+ | `backend/db/` |
 | Frontend | React 19 + Vite, Tailwind CSS v4 + shadcn/ui | `frontend/` |
 
 How the backend works, file by file: [backend/README.md](backend/README.md).
@@ -51,8 +51,10 @@ Rooms follow the college's codes: `B521A` = **B**haskara, floor **5**, room `521
 
 ### 1. Database
 ```powershell
-psql -U postgres -c "CREATE DATABASE hostel_swap"
-psql -U postgres -d hostel_swap -v ON_ERROR_STOP=1 -f backend/db/create_tables.sql -f backend/db/alter_tables.sql -f backend/db/insert_data.sql
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS hostel_swap"
+cmd /c "mysql -u root -p hostel_swap < backend/db/create_tables.sql"
+cmd /c "mysql -u root -p hostel_swap < backend/db/alter_tables.sql"
+cmd /c "mysql -u root -p hostel_swap < backend/db/insert_data.sql"
 ```
 Every student signs in with roll number or `first_name.second_name@gmail.com` (first two words of the name,
 lower case; a repeat gets a number) and the password `Welcome@123`.
@@ -66,7 +68,7 @@ copy .env.example .env   # fill in DB_PASSWORD, JWT_SECRET (and GOOGLE_* for Goo
 ```
 Write `.env` lines as `KEY=value` **without quotes**. Real environment variables override the file.
 
-Tests start a throwaway embedded PostgreSQL built by the same scripts (with fake students), so they need no local database: `./mvnw test`.
+Tests need the local MySQL server running (no Docker). Each test context creates its own throwaway database (`hostel_swap_test_xxxxxxxx`), builds it with the same `backend/db` scripts plus fake students, and drops it afterwards, so the real `hostel_swap` is never touched: `./mvnw test`. It logs in with `DB_USERNAME` / `DB_PASSWORD` from `backend/.env`.
 
 ### 3. Frontend
 ```powershell
@@ -80,7 +82,7 @@ npm run dev              # http://localhost:5173
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | localhost / postgres | PostgreSQL |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | localhost:3306/hostel_swap, root / root | MySQL |
 | `JWT_SECRET` | *(required)* | Signs access tokens. 32+ random characters; the app refuses to start without it |
 | `ACCESS_TOKEN_MINUTES`, `REFRESH_TOKEN_DAYS` | 15, 7 | Access token life; how long a student stays signed in |
 | `FRONTEND_URL` | http://localhost:5173 | Where Google sign-in redirects back to |

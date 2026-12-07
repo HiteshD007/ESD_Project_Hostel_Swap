@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Hostel Room Swap: alter_tables.sql
 -- Run 2nd, after create_tables.sql. Adds foreign keys, UNIQUE and CHECK
--- constraints, and indexes.
+-- constraints, and indexes. (MySQL 8.0.16+)
 -- =====================================================================
 
 -- ---------------------------------------------------------------- users
@@ -18,14 +18,12 @@ ALTER TABLE accounts
         (provider_id = 'credential' AND password_hash IS NOT NULL) OR
         (provider_id <> 'credential' AND password_hash IS NULL));
 
-CREATE INDEX idx_accounts_user_id ON accounts (user_id);
+-- (MySQL already indexes accounts.user_id for fk_accounts_user)
 
 -- ---------------------------------------------------------------- refresh_tokens
 ALTER TABLE refresh_tokens
     ADD CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     ADD CONSTRAINT uq_refresh_tokens_hash UNIQUE (token_hash);
-
-CREATE INDEX idx_refresh_tokens_user ON refresh_tokens (user_id);
 
 -- ---------------------------------------------------------------- hostel_room_allocation
 ALTER TABLE hostel_room_allocation
@@ -33,8 +31,9 @@ ALTER TABLE hostel_room_allocation
     -- one room per student
     ADD CONSTRAINT uq_allocation_user UNIQUE (user_id),
     ADD CONSTRAINT chk_allocation_hostel CHECK (hostel IN ('LILAVATI', 'BHASKARA')),
-    -- one student per room; checked at commit, so a swap can update both rows in one transaction
-    ADD CONSTRAINT uq_hostel_room UNIQUE (hostel, room) DEFERRABLE INITIALLY DEFERRED;
+    -- one student per room. MySQL checks this on every row (it has no deferred constraints),
+    -- so the app swaps two rooms in three steps through a temporary room name.
+    ADD CONSTRAINT uq_hostel_room UNIQUE (hostel, room);
 
 -- ---------------------------------------------------------------- room_change_request
 ALTER TABLE room_change_request
@@ -47,6 +46,13 @@ ALTER TABLE room_change_request
     -- a room is always on a floor
     ADD CONSTRAINT chk_room_needs_floor CHECK (to_room IS NULL OR to_floor IS NOT NULL);
 
--- one open request per student; after it is answered they can raise another
-CREATE UNIQUE INDEX uq_one_pending_request ON room_change_request (created_by) WHERE status = 'PENDING';
+-- one open request per student; after it is answered they can raise another.
+-- MySQL has no partial index (... WHERE status = 'PENDING'), so a generated column holds
+-- created_by only while the request is PENDING (NULL otherwise) and gets a UNIQUE index:
+-- many NULLs are allowed, two PENDING rows for the same student are not.
+ALTER TABLE room_change_request
+    ADD COLUMN pending_creator CHAR(36)
+        GENERATED ALWAYS AS (CASE WHEN status = 'PENDING' THEN created_by END) VIRTUAL,
+    ADD CONSTRAINT uq_one_pending_request UNIQUE (pending_creator);
+
 CREATE INDEX idx_request_status ON room_change_request (status);

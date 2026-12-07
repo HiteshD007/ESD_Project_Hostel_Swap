@@ -1,12 +1,12 @@
 # Backend: how it works
 
-Spring Boot 4 (Java 21) REST API over PostgreSQL. The React app talks to it only through `/api/**` with a JWT.
+Spring Boot 4 (Java 21) REST API over MySQL. The React app talks to it only through `/api/**` with a JWT.
 For setup and the API table see the [project README](../README.md).
 
 ## The big picture
 
 ```
-React ──HTTP+JWT──▶ controller ──▶ service ──▶ repository ──▶ PostgreSQL
+React ──HTTP+JWT──▶ controller ──▶ service ──▶ repository ──▶ MySQL
                        │              │             (Spring Data JPA)
                        │              └─ business rules: who may accept or decline, swapping rooms
                        └─ URL + JSON shape only; returns DTOs, never entities
@@ -112,7 +112,7 @@ spring.config.import=optional:file:.env[.properties],optional:file:backend/.env[
 ### Root of `backend/`
 | File | Why |
 |---|---|
-| `pom.xml` | Maven build: Spring Boot web, security, OAuth2 client + resource server (JWT), JPA, PostgreSQL driver, Lombok, Swagger UI; embedded PostgreSQL for tests |
+| `pom.xml` | Maven build: Spring Boot web, security, OAuth2 client + resource server (JWT), JPA, MySQL driver, Lombok, Swagger UI |
 | `mvnw`, `mvnw.cmd`, `.mvn/` | Maven wrapper: builds with the right Maven version without installing it |
 | `.env` | Your local secrets (DB password, JWT secret, Google keys). Git-ignored |
 | `.env.example` | Template listing every variable `.env` can set. Safe to commit |
@@ -177,7 +177,7 @@ spring.config.import=optional:file:.env[.properties],optional:file:backend/.env[
 ### Tests (`src/test`)
 | File | Why |
 |---|---|
-| `EmbeddedPostgresConfig` | Starts a real throwaway PostgreSQL for tests, so the SQL constraints are really tested and no installed DB or Docker is needed |
+| `MySqlTestDatabaseConfig` | Gives each test context a throwaway database on the local MySQL server, built by the real `db/` scripts and dropped afterwards, so the SQL constraints are really tested without Docker and the real database is never touched |
 | `EsdApplicationTests` | End-to-end API tests: login, every request type, accept / decline / cancel |
 | `GoogleOAuthTests` | Proves that setting `GOOGLE_CLIENT_ID/SECRET` turns Google sign-in on |
 | `ConcurrentAcceptTests` | Two students accept each other's requests at the same moment: one swap, one 409, no deadlock |

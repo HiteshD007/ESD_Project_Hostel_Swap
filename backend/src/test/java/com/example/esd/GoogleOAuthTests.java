@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.google.client-id=test-client-id",
         "app.google.client-secret=test-secret"})
 @AutoConfigureMockMvc
-@Import(EmbeddedPostgresConfig.class)
+@Import(MySqlTestDatabaseConfig.class)
 class GoogleOAuthTests {
     @Autowired MockMvc mvc;
 

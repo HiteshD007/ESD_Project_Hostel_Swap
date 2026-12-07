@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(EmbeddedPostgresConfig.class)
+@Import(MySqlTestDatabaseConfig.class)
 @Transactional
 class EsdApplicationTests {
 
@@ -77,7 +77,7 @@ class EsdApplicationTests {
     @Test
     void schemaHasTheTablesAndTheCollegeAllocation() {
         List<String> tables = jdbc.queryForList(
-                "select table_name from information_schema.tables where table_schema = 'public' order by 1", String.class);
+                "select table_name from information_schema.tables where table_schema = database() order by 1", String.class);
         assertThat(tables).contains("users", "accounts", "hostel_room_allocation", "room_change_request", "refresh_tokens");
         assertThat(allocations.count()).isEqualTo(153);
         assertThat(jdbc.queryForObject("select count(*) from accounts where provider_id = 'credential'", Integer.class)).isEqualTo(153);
@@ -96,17 +96,34 @@ class EsdApplicationTests {
 
     @Test
     void requestForARoomWithoutAFloorIsRejectedByTheDatabase() {
-        String userId = jdbc.queryForObject("select id::text from users where roll_no = 'MT2000001'", String.class);
+        String userId = jdbc.queryForObject("select id from users where roll_no = 'MT2000001'", String.class);
         assertThatThrownBy(() -> jdbc.update("insert into room_change_request (created_by, to_hostel, to_room, from_hostel, from_floor, from_room)"
-                + " values (?::uuid, 'BHASKARA', '521A', 'LILAVATI', 1, '103A')", userId)).hasMessageContaining("chk_room_needs_floor");
+                + " values (?, 'BHASKARA', '521A', 'LILAVATI', 1, '103A')", userId)).hasMessageContaining("chk_room_needs_floor");
     }
 
     @Test
     void credentialAccountWithoutPasswordIsRejectedByTheDatabase() {
-        String userId = jdbc.queryForObject("select id::text from users limit 1", String.class);
+        String userId = jdbc.queryForObject("select id from users limit 1", String.class);
         assertThatThrownBy(() -> jdbc.update(
-                "insert into accounts (user_id, provider_id, account_id) values (?::uuid, 'credential', 'x@iiitb.ac.in')", userId))
+                "insert into accounts (user_id, provider_id, account_id) values (?, 'credential', 'x@iiitb.ac.in')", userId))
                 .hasMessageContaining("chk_credential_password");
+    }
+
+    @Test
+    void secondPendingRequestIsRejectedByTheDatabase() {
+        String userId = jdbc.queryForObject("select id from users where roll_no = 'MT2000001'", String.class);
+        String insert = "insert into room_change_request (created_by, to_hostel, from_hostel, from_floor, from_room, status)"
+                + " values (?, 'BHASKARA', 'LILAVATI', 1, '103A', ?)";
+        jdbc.update(insert, userId, "PENDING");
+        jdbc.update(insert, userId, "CANCELLED"); // answered requests do not count
+        assertThatThrownBy(() -> jdbc.update(insert, userId, "PENDING")).hasMessageContaining("uq_one_pending_request");
+    }
+
+    @Test
+    void twoStudentsInOneRoomAreRejectedByTheDatabase() {
+        assertThatThrownBy(() -> jdbc.update("update hostel_room_allocation set room = (select room from"
+                + " (select room from hostel_room_allocation where hostel = 'LILAVATI' order by room limit 1) x)"
+                + " where hostel = 'LILAVATI' order by room desc limit 1")).hasMessageContaining("uq_hostel_room");
     }
 
     // ------------------------------------------------------------------ auth
@@ -178,7 +195,7 @@ class EsdApplicationTests {
     @Test
     void expiredRefreshTokenIsRefused() throws Exception {
         String refresh = JsonPath.read(loginBody("MT2000001", "Welcome@123"), "$.refreshToken");
-        jdbc.update("update refresh_tokens set expires_at = now() - interval '1 minute'");
+        jdbc.update("update refresh_tokens set expires_at = utc_timestamp(6) - interval 1 minute");
         em.clear(); // forget the copy Hibernate holds in this test transaction
         refresh(refresh).andExpect(status().isUnauthorized());
     }
@@ -215,8 +232,8 @@ class EsdApplicationTests {
         assertThat(roomOf(ra)).isEqualTo(lb);
         assertThat(roomOf(rb)).isEqualTo(la);
         getAs(tb, "/api/requests/responded").andExpect(jsonPath("$[0].fromRoom.label").value(la));
-        // uq_hostel_room is deferred to commit: check it now, it must hold after the swap
-        jdbc.execute("SET CONSTRAINTS uq_hostel_room IMMEDIATE");
+        // one student per room still holds, and no temporary room name is left behind
+        assertThat(jdbc.queryForObject("select count(*) from hostel_room_allocation where room like '~%'", Integer.class)).isZero();
     }
 
     @Test
@@ -242,7 +259,7 @@ class EsdApplicationTests {
         postJson(as(onFloor), "/api/requests/" + req + "/accept", "").andExpect(jsonPath("$.status").value("ACCEPTED"))
                 .andExpect(jsonPath("$.receivedRoom.label").value(label));
         // to_room now records the room actually received
-        assertThat(jdbc.queryForObject("select to_room from room_change_request where id = ?::uuid", String.class, req))
+        assertThat(jdbc.queryForObject("select to_room from room_change_request where id = ?", String.class, req))
                 .isEqualTo(room);
     }
 

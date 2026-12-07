@@ -94,12 +94,15 @@ public class RequestService {
         if (!r.matches(mine)) throw ApiException.forbidden("Your room does not match this request");
         if (theirs == null) throw ApiException.conflict("The requester no longer has a room");
 
-        // swap; uq_hostel_room is checked at commit, so both rows can change in one go
+        // swap; MySQL checks uq_hostel_room on every row, so park my row in a temporary room first
         Hostel h1 = theirs.getHostel(), h2 = mine.getHostel();
         int f1 = theirs.getFloor(), f2 = mine.getFloor();
         String n1 = theirs.getRoom(), n2 = mine.getRoom();
-        mine.setHostel(h1); mine.setFloor(f1); mine.setRoom(n1);
+        mine.setRoom("~" + UUID.randomUUID().toString().substring(0, 9));
+        allocations.flush();
         theirs.setHostel(h2); theirs.setFloor(f2); theirs.setRoom(n2);
+        allocations.flush();
+        mine.setHostel(h1); mine.setFloor(f1); mine.setRoom(n1);
         allocations.flush();
 
         // record the room actually received

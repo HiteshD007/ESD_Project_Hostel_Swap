@@ -24,10 +24,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Real concurrent transactions (no test transaction around them), on a database of its own:
- * the extra property gives this class its own Spring context and embedded PostgreSQL.
+ * the extra property gives this class its own Spring context and throwaway MySQL database.
  */
 @SpringBootTest(properties = "app.jwt.access-token-minutes=16")
-@Import(EmbeddedPostgresConfig.class)
+@Import(MySqlTestDatabaseConfig.class)
 class ConcurrentAcceptTests {
     @Autowired RequestService requests;
     @Autowired ChangeRequestRepository requestRows;
